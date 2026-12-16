@@ -101,6 +101,10 @@ function missingCue(missing, lang) {
   const states = String(missing).split("+");
   return lang === "fr" ? ` \u2014 et rien d'autre qu'une couleur ne le signale ${states.map((s) => s === "hover" ? "au survol" : "au focus").join(" ni ")}` : ` \u2014 and nothing but a colour signals it on ${states.join(" or ")}`;
 }
+var OWN_NAMES = {
+  fr: " Chaque champ porte toutefois un intitul\xE9 ou un attribut (title, aria-label, aria-labelledby, aria-describedby) qui peut suffire \xE0 dire \xE0 quel groupe il appartient : \xE0 juger.",
+  en: " Each field does carry a label or an attribute (title, aria-label, aria-labelledby, aria-describedby) that may be enough to tell which group it belongs to: to be judged."
+};
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -911,8 +915,8 @@ var MSG_CATALOG = {
   },
   "lang-invalid": {
     message: {
-      fr: (p) => `Code de langue invalide lang="${p.lang}" sur <${p.tag}> \u2014 n'est pas un code BCP 47 valide.`,
-      en: (p) => `Invalid language code lang="${p.lang}" on <${p.tag}> \u2014 not a valid BCP 47 code.`
+      fr: (p) => `Code de langue invalide lang="${p.lang}" sur <${p.tag}> \u2014 n'est pas un code BCP 47 valide.${p.doubt ? " C'est un code ISO 639-2 d'une langue qui en a un de deux lettres : HTML attend ce dernier, le test 8.4.1 du RGAA accepte les deux. Reste \xE0 dire s'il est pertinent." : ""}`,
+      en: (p) => `Invalid language code lang="${p.lang}" on <${p.tag}> \u2014 not a valid BCP 47 code.${p.doubt ? " It is the ISO 639-2 code of a language that has a two-letter one: HTML expects the latter, RGAA test 8.4.1 accepts both. Whether it is relevant is still to be told." : ""}`
     },
     remediation: {
       fr: () => `Utilisez un code de langue valide (ex. "fr", "en", "fr-CA").`,
@@ -1109,8 +1113,8 @@ var MSG_CATALOG = {
   },
   "fieldset-legend-missing": {
     message: {
-      fr: () => `<fieldset> sans <legend> (ou l\xE9gende vide) \u2014 regroupement de champs sans l\xE9gende.`,
-      en: () => `<fieldset> has no <legend> (or an empty one) \u2014 a field group with no legend.`
+      fr: (p) => `<fieldset> sans <legend> (ou l\xE9gende vide) \u2014 regroupement de champs sans l\xE9gende.${p.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p) => `<fieldset> has no <legend> (or an empty one) \u2014 a field group with no legend.${p.doubt ? OWN_NAMES.en : ""}`
     },
     remediation: {
       fr: () => `Ajoutez un <legend> non vide en premier enfant du <fieldset>.`,
@@ -1222,8 +1226,8 @@ var MSG_CATALOG = {
   },
   "radio-checkbox-group-ungrouped": {
     message: {
-      fr: (p) => `${p.count} champs ${p.type} partageant name="${p.name}" hors de tout <fieldset>/role="radiogroup"/role="group" \u2014 regroupement absent.`,
-      en: (p) => `${p.count} ${p.type} fields sharing name="${p.name}" outside any <fieldset>/role="radiogroup"/role="group" \u2014 grouping is missing.`
+      fr: (p) => `${p.count} champs ${p.type} partageant name="${p.name}" hors de tout <fieldset>/role="radiogroup"/role="group" \u2014 regroupement absent.${p.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p) => `${p.count} ${p.type} fields sharing name="${p.name}" outside any <fieldset>/role="radiogroup"/role="group" \u2014 grouping is missing.${p.doubt ? OWN_NAMES.en : ""}`
     },
     remediation: {
       fr: () => `Regroupez ces champs de m\xEAme nature dans un <fieldset> avec <legend> (ou un role="radiogroup"/role="group" nomm\xE9).`,

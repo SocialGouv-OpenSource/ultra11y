@@ -5,6 +5,7 @@ import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { isCapture } from "../exposure.js";
 import {
   type LabelFailure,
+  accessibleName,
   browserNameOf,
   controlLabel,
   holdersOf,
@@ -151,6 +152,36 @@ const placeholderAsLabel: Rule = {
   },
 };
 
+/** Does the field carry one of the four attributes the method of 11.6.1 (step 3) accepts in place of a
+ *  legend, with something to say? A value the source does not resolve counts: whether it is enough « pour
+ *  déterminer l'appartenance du champ au groupement » is the judge's question in any case. */
+function hasOwnWords(el: El, doc: Doc): boolean {
+  if (["title", "aria-label"].some((name) => (boundAttr(el, name) ?? "").trim() !== "")) return true;
+  return ["aria-labelledby", "aria-describedby"].some((name) => {
+    const ids = (attr(el, name) ?? "").trim();
+    if (!ids) return attr(el, name) === undefined && hasBoundAttr(el, name);
+    if (ids.includes("{")) return true;
+    return ids.split(/\s+/).some((id) => {
+      const ref = doc.byId.get(id);
+      return ref ? accessibleName(ref, doc) !== "" || visibleText(ref) !== "" : doc.kind !== "html";
+    });
+  });
+}
+
+/** May the labels alone tell that these fields go together? The glossary asks for a grouping « lorsque
+ *  les intitulés de label ne sont pas suffisants », and labels that share no word of the question say
+ *  nothing of it: « Madame », « Monsieur ». One that is not written here is not known to be short of it. */
+function labelsShareWords(fields: El[], doc: Doc): boolean {
+  const said = fields.map((el) =>
+    labelsOf(el, doc)
+      .map((l) => textContent(l))
+      .join(" "),
+  );
+  if (doc.kind !== "html" && said.some((s) => s.includes("{"))) return true;
+  const [first, ...others] = said.map((s) => new Set(s.toLowerCase().match(/\p{L}{4,}/gu) ?? []));
+  return [...(first ?? [])].some((word) => others.every((o) => o.has(word)));
+}
+
 const fieldsetLegendMissing: Rule = {
   id: "fieldset-legend-missing",
   criteria: ["1.3.1"],
@@ -168,12 +199,10 @@ const fieldsetLegendMissing: Rule = {
       // field is not a grouping: a fieldset wrapping a lone input is layout, and a legend-less
       // one is no decisive failure of a test about groups.
       // A component child counts: it may render a field (and the legend-less group stays visible).
-      if (descendants(el).filter((d) => isFormField(d) || !isIntrinsic(d.tag)).length < 2) continue;
-      out.push({
-        criteriaId: "1.3.1",
-        el,
-        msgId: "fieldset-legend-missing",
-      });
+      const fields = descendants(el).filter((d) => isFormField(d) || !isIntrinsic(d.tag));
+      if (fields.length < 2) continue;
+      const own = fields.every((f) => hasOwnWords(f, doc));
+      out.push({ criteriaId: "1.3.1", el, msgId: "fieldset-legend-missing", ...(own ? { doubt: "own-names", params: { doubt: "own-names" } } : {}) });
     }
     return out;
   },
@@ -548,11 +577,13 @@ const radioCheckboxGroupUngrouped: Rule = {
       // pas suffisants », and calling this a decisive 11.5 failure was an over-claim.
       if (type === "checkbox" && checkboxPerTableRow(members)) continue;
       const name = (attr(members[0]!, "name") ?? "").trim();
+      const own = members.every((m) => hasOwnWords(m, doc)) || labelsShareWords(members, doc);
       out.push({
         criteriaId: "1.3.1",
         el: members[0]!,
         msgId: "radio-checkbox-group-ungrouped",
-        params: { type, name, count: members.length },
+        params: { type, name, count: members.length, ...(own ? { doubt: "own-names" } : {}) },
+        ...(own ? { doubt: "own-names" } : {}),
       });
     }
     return out;

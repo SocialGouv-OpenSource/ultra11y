@@ -187,7 +187,7 @@ describe("RGAA test-level automation contract", () => {
     expect(openJudgment.length).toBeLessThan(91);
     expect(allJudgment).toHaveLength(91);
     expect(allJudgment.filter((id) => !worklist.has(id))).toEqual([]);
-    expect(items).toHaveLength(98);
+    expect(items).toHaveLength(99);
     for (const id of allJudgment) {
       const criterion = pack.criteria.find((row) => row.id === id)!;
       const expected = Object.entries(criterion.automation!.tests)

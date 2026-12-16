@@ -162,10 +162,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",
   ],
-  [
-    "chain conformity-of-dialog-never-opened",
-    "#264: the coverage knows that the text of the closed dialog waits for its state, and the gate of a judged C does not ask it",
-  ],
   ...[
     "hours-caption",
     "indented-text",

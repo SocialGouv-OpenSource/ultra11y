@@ -396,6 +396,11 @@ export interface Finding {
   // name (src/links.ts `equivalentControl`). The defect is proven; RGAA 7.1.1 accepts such a control
   // when it is accessible, so a pack projects the finding as a candidate. Optional/additive.
   equivalent?: { selector: string; line: number; name: string };
+  // WHAT THE DEFECT MAY BE EXCUSED BY, read from the markup and not settled by it: a pack projects the
+  // finding as a candidate. `own-names`: the fields of an ungrouped or unlabelled set each say more than
+  // their own value, which may be enough (RGAA glossary « Champs de même nature », 11.6.1 step 3).
+  // `iso-639-2`: a three-letter code BCP 47 refuses and RGAA 8.4.1 accepts. Optional/additive.
+  doubt?: "own-names" | "iso-639-2";
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a

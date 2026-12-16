@@ -3304,7 +3304,7 @@
             "id": "axe:html-lang-valid",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept « ISO 639-1 ou ISO 639-2 et suivantes », so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question."
           },
           {
             "id": "axe:html-xml-lang-mismatch",
@@ -3322,7 +3322,7 @@
             "id": "lang-invalid",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept « ISO 639-1 ou ISO 639-2 et suivantes », so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question."
           }
         ]
       }
@@ -4851,7 +4851,7 @@
             "id": "radio-checkbox-group-ungrouped",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "Several radio buttons or checkboxes share a name and no grouping holds them. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own, or whose labels share a word, is candidate evidence: the glossary asks for a grouping « lorsque les intitulés de label ne sont pas suffisants » (« Champs de même nature »)."
           }
         ]
       }
@@ -4885,7 +4885,7 @@
             "id": "fieldset-legend-missing",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "A <fieldset> of several fields with no legend. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own is candidate evidence: the methodology of 11.6.1 accepts them in place of the legend when they tell the group the field belongs to. A <label> is not in its list."
           }
         ]
       }

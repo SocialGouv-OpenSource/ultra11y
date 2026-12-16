@@ -287,16 +287,21 @@ const joined = (runs: LabelRun[]): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Where two words of a label part is the layout's to say, a break or a box of its own, and a stylesheet
+ *  moves both: the words are compared, never the spaces between them. */
+const words = (s: string): string => normalizeName(s).replaceAll(" ", "");
+
 /** May the name hold the whole label? Yes when some reading the page leaves open is in the name: on a
  *  source file, a stylesheet may keep from sight what a class or an id lets it select, and what is
  *  `aria-hidden` is a word of the label or the glyph of an icon. Each such part is read or left out. */
-function nameHoldsLabel(runs: LabelRun[], name: string): boolean {
+function nameHoldsLabel(runs: LabelRun[], ariaLabel: string): boolean {
+  const name = words(ariaLabel);
   // What surely shows is in every reading.
-  if (runs.some((r) => !r.unsure && !name.includes(normalizeName(r.text)))) return false;
+  if (runs.some((r) => !r.unsure && !name.includes(words(r.text)))) return false;
   const parts = [...new Set(runs.flatMap((r) => r.unsure ?? []))];
   if (parts.length > MAX_UNSURE) return true;
   for (let kept = 0; kept < 2 ** parts.length; kept++) {
-    const reading = normalizeName(joined(runs.filter((r) => !r.unsure || kept & (1 << parts.indexOf(r.unsure)))));
+    const reading = words(joined(runs.filter((r) => !r.unsure || kept & (1 << parts.indexOf(r.unsure)))));
     if (reading && name.includes(reading)) return true;
   }
   return false;
@@ -315,8 +320,7 @@ function labelOutOfName(runs: LabelRun[], ariaLabel: string, alone: boolean): st
   // user would speak — 2.5.3 is about VISIBLE LABEL TEXT, and comparing glyphs to names
   // manufactures noise.
   if (visible.length < 3) return undefined;
-  const name = normalizeName(ariaLabel);
-  return normalizeName(visible) && name && !nameHoldsLabel(runs, name) ? visible : undefined;
+  return words(visible) && words(ariaLabel) && !nameHoldsLabel(runs, ariaLabel) ? visible : undefined;
 }
 /** Does the control hold text and nothing else: no picture, no element a stylesheet could draw on? */
 const isTextAlone = (el: El): boolean => descendants(el).every((d) => d.tag !== "svg" && textContent(d).trim() !== "");

@@ -13503,8 +13503,8 @@ function isStringEnd(type, ch, input, pos) {
   }
   return ch === (type === "double" ? 34 : 39);
 }
-function readEscapedChar(input, pos, lineStart, curLine, inTemplate2, errors) {
-  const throwOnInvalid = !inTemplate2;
+function readEscapedChar(input, pos, lineStart, curLine, inTemplate3, errors) {
+  const throwOnInvalid = !inTemplate3;
   pos++;
   const res = (ch2) => ({
     pos,
@@ -13554,7 +13554,7 @@ function readEscapedChar(input, pos, lineStart, curLine, inTemplate2, errors) {
       return res("");
     case 56:
     case 57:
-      if (inTemplate2) {
+      if (inTemplate3) {
         return res(null);
       } else {
         errors.strictNumericEscape(pos - 1, lineStart, curLine);
@@ -13572,7 +13572,7 @@ function readEscapedChar(input, pos, lineStart, curLine, inTemplate2, errors) {
         pos += octalStr.length - 1;
         const next = input.charCodeAt(pos);
         if (octalStr !== "0" || next === 56 || next === 57) {
-          if (inTemplate2) {
+          if (inTemplate3) {
             return res(null);
           } else {
             errors.strictNumericEscape(startPos, lineStart, curLine);
@@ -17363,12 +17363,12 @@ var StatementParser = class extends ExpressionParser {
   stmtToDirective(stmt) {
     const directive = this.castNodeTo(stmt, "Directive");
     const directiveLiteral = this.castNodeTo(stmt.expression, "DirectiveLiteral");
-    const expressionValue = directiveLiteral.value;
+    const expressionValue2 = directiveLiteral.value;
     const raw = this.input.slice(this.offsetToSourcePos(directiveLiteral.start), this.offsetToSourcePos(directiveLiteral.end));
     const val = directiveLiteral.value = raw.slice(1, -1);
     this.addExtra(directiveLiteral, "raw", raw);
     this.addExtra(directiveLiteral, "rawValue", val);
-    this.addExtra(directiveLiteral, "expressionValue", expressionValue);
+    this.addExtra(directiveLiteral, "expressionValue", expressionValue2);
     directive.value = directiveLiteral;
     delete stmt.expression;
     return directive;
@@ -25061,6 +25061,10 @@ function missingCue(missing, lang) {
   const states = String(missing).split("+");
   return lang === "fr" ? ` \u2014 et rien d'autre qu'une couleur ne le signale ${states.map((s2) => s2 === "hover" ? "au survol" : "au focus").join(" ni ")}` : ` \u2014 and nothing but a colour signals it on ${states.join(" or ")}`;
 }
+var OWN_NAMES = {
+  fr: " Chaque champ porte toutefois un intitul\xE9 ou un attribut (title, aria-label, aria-labelledby, aria-describedby) qui peut suffire \xE0 dire \xE0 quel groupe il appartient : \xE0 juger.",
+  en: " Each field does carry a label or an attribute (title, aria-label, aria-labelledby, aria-describedby) that may be enough to tell which group it belongs to: to be judged."
+};
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -25871,8 +25875,8 @@ var MSG_CATALOG = {
   },
   "lang-invalid": {
     message: {
-      fr: (p2) => `Code de langue invalide lang="${p2.lang}" sur <${p2.tag}> \u2014 n'est pas un code BCP 47 valide.`,
-      en: (p2) => `Invalid language code lang="${p2.lang}" on <${p2.tag}> \u2014 not a valid BCP 47 code.`
+      fr: (p2) => `Code de langue invalide lang="${p2.lang}" sur <${p2.tag}> \u2014 n'est pas un code BCP 47 valide.${p2.doubt ? " C'est un code ISO 639-2 d'une langue qui en a un de deux lettres : HTML attend ce dernier, le test 8.4.1 du RGAA accepte les deux. Reste \xE0 dire s'il est pertinent." : ""}`,
+      en: (p2) => `Invalid language code lang="${p2.lang}" on <${p2.tag}> \u2014 not a valid BCP 47 code.${p2.doubt ? " It is the ISO 639-2 code of a language that has a two-letter one: HTML expects the latter, RGAA test 8.4.1 accepts both. Whether it is relevant is still to be told." : ""}`
     },
     remediation: {
       fr: () => `Utilisez un code de langue valide (ex. "fr", "en", "fr-CA").`,
@@ -26069,8 +26073,8 @@ var MSG_CATALOG = {
   },
   "fieldset-legend-missing": {
     message: {
-      fr: () => `<fieldset> sans <legend> (ou l\xE9gende vide) \u2014 regroupement de champs sans l\xE9gende.`,
-      en: () => `<fieldset> has no <legend> (or an empty one) \u2014 a field group with no legend.`
+      fr: (p2) => `<fieldset> sans <legend> (ou l\xE9gende vide) \u2014 regroupement de champs sans l\xE9gende.${p2.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p2) => `<fieldset> has no <legend> (or an empty one) \u2014 a field group with no legend.${p2.doubt ? OWN_NAMES.en : ""}`
     },
     remediation: {
       fr: () => `Ajoutez un <legend> non vide en premier enfant du <fieldset>.`,
@@ -26182,8 +26186,8 @@ var MSG_CATALOG = {
   },
   "radio-checkbox-group-ungrouped": {
     message: {
-      fr: (p2) => `${p2.count} champs ${p2.type} partageant name="${p2.name}" hors de tout <fieldset>/role="radiogroup"/role="group" \u2014 regroupement absent.`,
-      en: (p2) => `${p2.count} ${p2.type} fields sharing name="${p2.name}" outside any <fieldset>/role="radiogroup"/role="group" \u2014 grouping is missing.`
+      fr: (p2) => `${p2.count} champs ${p2.type} partageant name="${p2.name}" hors de tout <fieldset>/role="radiogroup"/role="group" \u2014 regroupement absent.${p2.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p2) => `${p2.count} ${p2.type} fields sharing name="${p2.name}" outside any <fieldset>/role="radiogroup"/role="group" \u2014 grouping is missing.${p2.doubt ? OWN_NAMES.en : ""}`
     },
     remediation: {
       fr: () => `Regroupez ces champs de m\xEAme nature dans un <fieldset> avec <legend> (ou un role="radiogroup"/role="group" nomm\xE9).`,
@@ -28925,113 +28929,6 @@ function withSignals(doc, reread) {
   }
 }
 
-// src/rules/rule.ts
-var INJECT_MARKER = /%[a-zA-Z][\w.]*%|\{\{[\s\S]*?\}\}|<%[-=]?[\s\S]*?%>|\{%[\s\S]*?%\}|@RenderBody\b/;
-var MOUNT_IDS = /* @__PURE__ */ new Set(["app", "root", "__next", "__nuxt", "svelte", "q-app", "app-root", "___gatsby"]);
-function shellBodyInjected(doc) {
-  const region = elementsByTag(doc, "body")[0] ?? elementsByTag(doc, "html")[0];
-  if (!region) return false;
-  if (INJECT_MARKER.test(textContent(region))) return true;
-  return doc.elements.some(
-    (el) => MOUNT_IDS.has((el.attribs.id ?? "").toLowerCase()) && !el.children.some((c) => c.type === "element" ? c.tag !== "script" : c.data.trim() !== "")
-  );
-}
-function shellHeadInjected(doc) {
-  const head = elementsByTag(doc, "head")[0];
-  return !!head && INJECT_MARKER.test(textContent(head));
-}
-function isFullDocument(doc) {
-  return doc.elements.some((e) => e.tag === "html");
-}
-function selectorOf(el) {
-  const id = el.attribs.id;
-  if (id) return `${el.tag}#${id}`;
-  const type = el.attribs.type;
-  if (type && (el.tag === "input" || el.tag === "button")) return `${el.tag}[type=${type}]`;
-  const cls2 = el.attribs.class;
-  if (cls2) return `${el.tag}.${cls2.trim().split(/\s+/)[0]}`;
-  if (el.tag === "a" && el.attribs.href) {
-    const h3 = el.attribs.href;
-    return `a[href=${h3.length > 30 ? h3.slice(0, 30) + "\u2026" : h3}]`;
-  }
-  return el.tag;
-}
-function captureOrigin(doc) {
-  if (!doc.capture) return {};
-  return { origin: { capture: doc.file, sourceFile: doc.capture.sourceFile, component: doc.capture.component } };
-}
-function toFinding(doc, ruleId, def, rf, ruleAdvisory) {
-  const entry2 = MSG_CATALOG[rf.msgId];
-  if (!entry2) {
-    throw new Error(`toFinding: msgId "${rf.msgId}" (rule "${ruleId}") is not in MSG_CATALOG \u2014 add it to src/messages.ts.`);
-  }
-  const params = rf.params ?? {};
-  return {
-    ruleId,
-    criteriaId: rf.criteriaId,
-    file: doc.file,
-    line: rf.el.line,
-    col: rf.el.col,
-    selectorHint: rf.selectorHint ?? selectorOf(rf.el),
-    severity: rf.severity ?? def,
-    message: entry2.message.en(params),
-    remediation: entry2.remediation.en(params),
-    msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
-    snippet: snippet(doc, rf.el),
-    ...rf.contrast ? { contrast: rf.contrast } : {},
-    ...rf.equivalent ? { equivalent: rf.equivalent } : {},
-    // Only carry source offsets when they index into the *real* file. For lossy
-    // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
-    // edit by range and finding identity falls back to line/selector.
-    ...doc.lossy ? {} : { sourceStart: rf.el.start, sourceEnd: rf.el.end },
-    // SFC-source findings are preliminary (slot/dynamic content unseen); lossy-JSX findings
-    // are too (regex fallback — offsets into transformed HTML, may be fabricated from string
-    // literals) — flag both for AI/human verification. A rule may also mark an individual
-    // finding preliminary (e.g. a skip-link whose target lives in another component).
-    ...doc.kind === "sfc" || doc.kind === "jsx-lossy" || rf.preliminary ? { preliminary: true } : {},
-    // Capture findings are rendered ground truth (NOT preliminary): re-attribute them
-    // to the source component recorded in the capture's provenance.
-    ...captureOrigin(doc),
-    // A PAGE snapshot's capture carries which page it is; stamp it so the per-page grid can
-    // key on the finding directly (src/pages.ts). Component captures carry no page.
-    ...doc.capture?.page ? { page: doc.capture.page } : {},
-    // Non-normative recommendation: the per-finding override (rf.advisory) wins over the
-    // rule-level default (ruleAdvisory); only stamp the flag when it is actually true, so
-    // a normative finding stays byte-identical (no `advisory: false` noise in the JSON).
-    ...rf.advisory ?? ruleAdvisory ? { advisory: true } : {}
-  };
-}
-var LINK_MODULE = /^(?:next\/link|react-router(?:-dom)?|@remix-run\/react|gatsby|@tanstack\/[\w-]*router)$/;
-var LINK_EXPORTS = /* @__PURE__ */ new Set(["Link", "NavLink"]);
-var linkCache = /* @__PURE__ */ new WeakMap();
-function routerLinkLocals(doc) {
-  const hit = linkCache.get(doc);
-  if (hit) return hit;
-  const out = /* @__PURE__ */ new Set();
-  for (const m3 of doc.source.matchAll(/(?:^|[\n;])\s*import\s+(?!type\b)([^;'"]*?)\s+from\s+["']([^"']+)["']/g)) {
-    const clause = m3[1] ?? "";
-    const mod = m3[2] ?? "";
-    if (!LINK_MODULE.test(mod)) continue;
-    const def = /^\s*([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause)?.[1];
-    if (def && mod === "next/link") out.add(def);
-    for (const spec of (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",")) {
-      const [imported, local] = spec.replace(/^\s*type\s+/, "").trim().split(/\s+as\s+/);
-      if (imported && LINK_EXPORTS.has(imported.trim())) out.add((local ?? imported).trim());
-    }
-  }
-  linkCache.set(doc, out);
-  return out;
-}
-function rendersNativeLink(doc, el) {
-  const dest = (name) => (boundAttr(el, name) ?? "").trim() !== "";
-  if (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") return false;
-  return routerLinkLocals(doc).has(el.tag) && (dest("href") || dest("to"));
-}
-
-// src/rules/rendered.ts
-import { createHash as createHash2 } from "crypto";
-import { readFileSync as readFileSync4 } from "fs";
-
 // src/exposure.ts
 var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
 var DRAWN_ELSEWHERE = /* @__PURE__ */ new Set(["area", "title", "desc"]);
@@ -29064,6 +28961,15 @@ function cssOf(el, doc) {
   const i = reading(doc).ordinals.get(el);
   const css = i === void 0 ? void 0 : doc.signals?.styles?.get(i)?.css;
   return css?.display === void 0 ? void 0 : css;
+}
+var BLOCKS = new Set(
+  "address article aside blockquote dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr legend li main nav ol p pre section table td th tr ul".split(
+    " "
+  )
+);
+function isSetApart(el, doc) {
+  const display = cssOf(el, doc)?.display;
+  return el.tag === "br" || (display === void 0 ? BLOCKS.has(el.tag) : !/^(inline|contents|none|ruby)/.test(display));
 }
 function boxOf(el, doc) {
   const i = reading(doc).ordinals.get(el);
@@ -29205,6 +29111,219 @@ function isShownIn(el, doc, state, own) {
   const is = exposureOf(twin, state);
   return (is.visual === "yes" || is.at === "yes") && !awaitsAnotherState(twin, state);
 }
+
+// src/rules/next-metadata.ts
+var NEXT_METADATA = /export\s+(?:const\s+(?:metadata|generateMetadata)\b|(?:async\s+)?function\s+generateMetadata\b)/;
+var TITLE_KEY = /\btitle\s*:/;
+function exportsMetadataTitle(source) {
+  return NEXT_METADATA.test(source) && TITLE_KEY.test(source);
+}
+var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
+var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
+var UNDER_APP_DIR = /(?:^|\/)app\//;
+var posix = (file) => file.replace(/\\/g, "/");
+function isAppRouteFile(file) {
+  return APP_ROUTE_FILE.test(posix(file));
+}
+function isAppLayoutFile(file) {
+  return APP_LAYOUT_FILE.test(posix(file));
+}
+function isUnderAppDir(file) {
+  return UNDER_APP_DIR.test(posix(file));
+}
+
+// src/rules/rule.ts
+var INJECT_MARKER = /%[a-zA-Z][\w.]*%|\{\{[\s\S]*?\}\}|<%[-=]?[\s\S]*?%>|\{%[\s\S]*?%\}|@RenderBody\b/;
+var MOUNT_IDS = /* @__PURE__ */ new Set(["app", "root", "__next", "__nuxt", "svelte", "q-app", "app-root", "___gatsby"]);
+function shellBodyInjected(doc) {
+  const region = elementsByTag(doc, "body")[0] ?? elementsByTag(doc, "html")[0];
+  if (!region) return false;
+  if (INJECT_MARKER.test(textContent(region))) return true;
+  return doc.elements.some(
+    (el) => MOUNT_IDS.has((el.attribs.id ?? "").toLowerCase()) && !el.children.some((c) => c.type === "element" ? c.tag !== "script" : c.data.trim() !== "")
+  );
+}
+function shellHeadInjected(doc) {
+  const head = elementsByTag(doc, "head")[0];
+  return !!head && INJECT_MARKER.test(textContent(head));
+}
+function isFullDocument(doc) {
+  return doc.elements.some((e) => e.tag === "html");
+}
+function selectorOf(el) {
+  const id = el.attribs.id;
+  if (id) return `${el.tag}#${id}`;
+  const type = el.attribs.type;
+  if (type && (el.tag === "input" || el.tag === "button")) return `${el.tag}[type=${type}]`;
+  const cls2 = el.attribs.class;
+  if (cls2) return `${el.tag}.${cls2.trim().split(/\s+/)[0]}`;
+  if (el.tag === "a" && el.attribs.href) {
+    const h3 = el.attribs.href;
+    return `a[href=${h3.length > 30 ? h3.slice(0, 30) + "\u2026" : h3}]`;
+  }
+  return el.tag;
+}
+function captureOrigin(doc) {
+  if (!doc.capture) return {};
+  return { origin: { capture: doc.file, sourceFile: doc.capture.sourceFile, component: doc.capture.component } };
+}
+function toFinding(doc, ruleId, def, rf, ruleAdvisory) {
+  const entry2 = MSG_CATALOG[rf.msgId];
+  if (!entry2) {
+    throw new Error(`toFinding: msgId "${rf.msgId}" (rule "${ruleId}") is not in MSG_CATALOG \u2014 add it to src/messages.ts.`);
+  }
+  const params = rf.params ?? {};
+  return {
+    ruleId,
+    criteriaId: rf.criteriaId,
+    file: doc.file,
+    line: rf.el.line,
+    col: rf.el.col,
+    selectorHint: rf.selectorHint ?? selectorOf(rf.el),
+    severity: rf.severity ?? def,
+    message: entry2.message.en(params),
+    remediation: entry2.remediation.en(params),
+    msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
+    snippet: snippet(doc, rf.el),
+    ...rf.contrast ? { contrast: rf.contrast } : {},
+    ...rf.equivalent ? { equivalent: rf.equivalent } : {},
+    ...rf.doubt ? { doubt: rf.doubt } : {},
+    // Only carry source offsets when they index into the *real* file. For lossy
+    // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
+    // edit by range and finding identity falls back to line/selector.
+    ...doc.lossy ? {} : { sourceStart: rf.el.start, sourceEnd: rf.el.end },
+    // SFC-source findings are preliminary (slot/dynamic content unseen); lossy-JSX findings
+    // are too (regex fallback — offsets into transformed HTML, may be fabricated from string
+    // literals) — flag both for AI/human verification. A rule may also mark an individual
+    // finding preliminary (e.g. a skip-link whose target lives in another component).
+    ...doc.kind === "sfc" || doc.kind === "jsx-lossy" || rf.preliminary ? { preliminary: true } : {},
+    // Capture findings are rendered ground truth (NOT preliminary): re-attribute them
+    // to the source component recorded in the capture's provenance.
+    ...captureOrigin(doc),
+    // A PAGE snapshot's capture carries which page it is; stamp it so the per-page grid can
+    // key on the finding directly (src/pages.ts). Component captures carry no page.
+    ...doc.capture?.page ? { page: doc.capture.page } : {},
+    // Non-normative recommendation: the per-finding override (rf.advisory) wins over the
+    // rule-level default (ruleAdvisory); only stamp the flag when it is actually true, so
+    // a normative finding stays byte-identical (no `advisory: false` noise in the JSON).
+    ...rf.advisory ?? ruleAdvisory ? { advisory: true } : {}
+  };
+}
+var LINK_MODULE = /^(?:next\/link|react-router(?:-dom)?|@remix-run\/react|gatsby|@tanstack\/[\w-]*router)$/;
+var LINK_EXPORTS = /* @__PURE__ */ new Set(["Link", "NavLink"]);
+var linkCache = /* @__PURE__ */ new WeakMap();
+function routerLinkLocals(doc) {
+  const hit = linkCache.get(doc);
+  if (hit) return hit;
+  const out = /* @__PURE__ */ new Set();
+  for (const m3 of doc.source.matchAll(/(?:^|[\n;])\s*import\s+(?!type\b)([^;'"]*?)\s+from\s+["']([^"']+)["']/g)) {
+    const clause = m3[1] ?? "";
+    const mod = m3[2] ?? "";
+    if (!LINK_MODULE.test(mod)) continue;
+    const def = /^\s*([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause)?.[1];
+    if (def && mod === "next/link") out.add(def);
+    for (const spec of (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",")) {
+      const [imported, local] = spec.replace(/^\s*type\s+/, "").trim().split(/\s+as\s+/);
+      if (imported && LINK_EXPORTS.has(imported.trim())) out.add((local ?? imported).trim());
+    }
+  }
+  linkCache.set(doc, out);
+  return out;
+}
+function rendersNativeLink(doc, el) {
+  const dest = (name) => (boundAttr(el, name) ?? "").trim() !== "";
+  if (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") return false;
+  return routerLinkLocals(doc).has(el.tag) && (dest("href") || dest("to"));
+}
+
+// src/document-identity.ts
+function expressionValue(code2) {
+  const inner = code2.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+  if (/^(?:undefined|null|true|false|void 0)?$/.test(inner)) return "nothing";
+  if (inner.startsWith("{") && inner.endsWith("}")) return expressionValue(inner.slice(1, -1));
+  const literal = /^(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1$/.exec(inner);
+  if (!literal) return "unknown";
+  const fixed = literal[1] === "`" ? literal[2].replace(/\$\{[^{}]*\}/g, "") : literal[2];
+  if (fixed.includes("${") && literal[1] === "`") return "unknown";
+  return fixed.trim() ? "something" : fixed === literal[2] ? "nothing" : "unknown";
+}
+var isRendered = (doc) => doc.capture !== void 0 || doc.signals !== void 0;
+function written(doc, raw) {
+  if (doc.kind === "html") {
+    if (!raw.trim()) return "nothing";
+    return isRendered(doc) || raw.replace(new RegExp(INJECT_MARKER.source, "g"), "").trim() ? "something" : "unknown";
+  }
+  const values2 = [];
+  let depth = 0;
+  let from = 0;
+  let outside2 = "";
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === "{" && depth++ === 0) from = i + 1;
+    else if (raw[i] === "}" && depth > 0 && --depth === 0) values2.push(expressionValue(raw.slice(from, i)));
+    else if (depth === 0) outside2 += raw[i];
+  }
+  if (outside2.trim() || values2.includes("something")) return "something";
+  return depth > 0 || values2.includes("unknown") ? "unknown" : "nothing";
+}
+var inTemplate = (doc, el) => doc.kind !== "sfc" && ancestors(el).some((a2) => a2.tag === "template");
+function doctypeOf(doc) {
+  if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
+  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
+}
+function declaredLanguage(doc, el) {
+  const value = (name) => {
+    const code2 = (attr(el, name) ?? "").trim();
+    return written(doc, code2) === "nothing" ? "" : code2;
+  };
+  return value("lang") || (/XHTML\s+1\.1/i.test(doctypeOf(doc)) ? value("xml:lang") : "");
+}
+function rootLanguageUnknown(doc, root) {
+  const names = ["lang", "xml:lang"];
+  if (declaredLanguage(doc, root) === "" && names.some((n) => attr(root, n) === void 0 && hasBoundAttr(root, n))) return true;
+  return dynamicSpreadMayProvide(root, names) && !names.some((n) => (attr(root, n) ?? "").trim() !== "" && !dynamicSpreadMayProvide(root, [n]));
+}
+var NOT_PAGE_TEXT = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
+function defaultLanguage(doc) {
+  const root = elementsByTag(doc, "html")[0];
+  if (!root) return void 0;
+  const code2 = declaredLanguage(doc, root);
+  const open = rootLanguageUnknown(doc, root);
+  if (code2 || open) return { carriers: [{ el: root, code: code2 }], unresolved: open || written(doc, code2) === "unknown" };
+  const carriers = /* @__PURE__ */ new Map();
+  for (const el of doc.elements) {
+    if (NOT_PAGE_TEXT.has(el.tag) || !el.children.some((c) => c.type === "text" && written(doc, c.data) !== "nothing")) continue;
+    if (isDisplayHidden(el, doc) || inTemplate(doc, el)) continue;
+    const from = [el, ...ancestors(el)].find((n) => declaredLanguage(doc, n) !== "");
+    if (!from) return { carriers: [], uncovered: el, unresolved: false };
+    carriers.set(from, declaredLanguage(doc, from));
+  }
+  return { carriers: [...carriers].map(([el, c]) => ({ el, code: c })), unresolved: [...carriers.values()].some((c) => written(doc, c) === "unknown") };
+}
+function documentTitles(doc) {
+  const own = elementsByTag(doc, "title").filter((t3) => !inTemplate(doc, t3) && !ancestors(t3).some((a2) => a2.tag === "svg" || a2.tag === "math"));
+  return doc.kind === "html" ? own.slice(0, 1) : own;
+}
+function titleText(doc, title) {
+  const values2 = [];
+  const walk4 = (n) => {
+    if (n.type === "text") values2.push(written(doc, n.data));
+    else if (/[A-Z.]/.test(n.tag) || n.tag === "slot") values2.push("unknown");
+    else n.children.forEach(walk4);
+  };
+  title.children.forEach(walk4);
+  return values2.includes("something") ? "something" : values2.includes("unknown") ? "unknown" : "nothing";
+}
+function titleState(doc) {
+  const titles = documentTitles(doc);
+  const texts2 = titles.map((t3) => titleText(doc, t3));
+  if (texts2.includes("something") || doc.kind !== "html" && exportsMetadataTitle(doc.source)) return "written";
+  if (texts2.includes("unknown") || !isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc)) return "unresolved";
+  return titles.length ? "empty" : "absent";
+}
+
+// src/rules/rendered.ts
+import { createHash as createHash2 } from "crypto";
+import { readFileSync as readFileSync4 } from "fs";
 
 // src/axe-map.ts
 var PROBE_WCAG = {
@@ -29810,7 +29929,10 @@ function nameFromContent(el, doc, includeHiddenSubtree = false, except, followRe
       }
       return;
     }
+    const apart = doc && isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const c of n.children) walk4(c);
+    out += apart;
   };
   for (const c of el.children) walk4(c);
   return collapse(out);
@@ -29849,7 +29971,10 @@ function visibleLabelRuns(el, doc, skip = () => false) {
     if (seen === "no" || seen === "unknown" && VISUALLY_HIDDEN_CLASS.test(attr(n, "class") ?? "")) return;
     const silent = muted !== void 0 || attr(n, "aria-hidden") === "true";
     const mayHide = silent || seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id"));
+    const apart = isSetApart(n, doc);
+    if (apart) out.push({ text: " " });
     for (const child of n.children) walk4(child, mayHide ? n : unsure, silent ? seen === "yes" ? "shown" : "unproven" : void 0);
+    if (apart) out.push({ text: " " });
   };
   for (const child of el.children) walk4(child, void 0, void 0);
   const value = shownValue(el);
@@ -29891,7 +30016,7 @@ function ariaLabelledbyText(el, doc) {
   }
   return collapse(parts.join(" "));
 }
-var inTemplate = (el) => ancestors(el).some((a2) => a2.tag === "template");
+var inTemplate2 = (el) => ancestors(el).some((a2) => a2.tag === "template");
 var holdersByDoc = /* @__PURE__ */ new WeakMap();
 function idHolders(doc) {
   let map = holdersByDoc.get(doc);
@@ -29908,14 +30033,14 @@ function idHolders(doc) {
 }
 var holdersOf = (doc, id) => idHolders(doc).get(id) ?? [];
 function referenceLostToDuplicateId(el, doc, ids2, nameless) {
-  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el, doc)) return void 0;
+  if (doc.kind !== "html" || inTemplate2(el) || isHiddenFromAT(el, doc)) return void 0;
   const inside = (e) => ancestors(e).includes(el);
   for (const id of ids2) {
     const [owner, ...others] = idHolders(doc).get(id) ?? [];
-    if (!owner || !others.length || inTemplate(owner) || inside(owner)) continue;
+    if (!owner || !others.length || inTemplate2(owner) || inside(owner)) continue;
     const got = referencedText(owner, doc);
     for (const other of others) {
-      if (inTemplate(other) || !(nameless || inside(other))) continue;
+      if (inTemplate2(other) || !(nameless || inside(other))) continue;
       const meant = referencedText(other, doc);
       if (meant && meant !== got) return { id, got, meant };
     }
@@ -29981,15 +30106,15 @@ function labelsForId(doc, id) {
   }
   return map.get(id) ?? [];
 }
-var idOwner = (doc, id) => holdersOf(doc, id).find((e) => !inTemplate(e));
-var isSettled = (el, doc) => doc.kind === "html" && !inTemplate(el);
+var idOwner = (doc, id) => holdersOf(doc, id).find((e) => !inTemplate2(e));
+var isSettled = (el, doc) => doc.kind === "html" && !inTemplate2(el);
 function labelsOf(el, doc) {
   const id = attr(el, "id");
   const byId2 = id ? labelsForId(doc, id) : [];
   const around2 = ancestors(el).filter((a2) => a2.tag === "label" && !byId2.includes(a2));
   if (!isSettled(el, doc)) return [...byId2, ...around2];
   return [
-    ...id && idOwner(doc, id) === el ? byId2.filter((l) => !inTemplate(l)) : [],
+    ...id && idOwner(doc, id) === el ? byId2.filter((l) => !inTemplate2(l)) : [],
     ...around2.filter((l) => !hasAttr(l, "for") && (firstIn(l, doc) === el || isTemplated(l, doc)))
   ];
 }
@@ -30023,7 +30148,7 @@ function labelFailure(el, doc) {
   const id = attr(el, "id");
   const said3 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
   const owner = id ? idOwner(doc, id) : void 0;
-  const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate(l)) : void 0;
+  const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate2(l)) : void 0;
   if (id && owner && meant) return { kind: "duplicate-id", id, label: said3(meant), owner: owner.tag };
   const [silent] = labelsOf(el, doc);
   if (silent) return { kind: "silent-label", label: said3(silent) };
@@ -30412,13 +30537,13 @@ function stateCue(el, doc, state) {
 }
 function textLink(el, doc) {
   if (!isLink(el)) return void 0;
-  const words3 = wordsIn(el, doc);
-  const line2 = words3 && lineOf(el, doc);
+  const words4 = wordsIn(el, doc);
+  const line2 = words4 && lineOf(el, doc);
   if (!line2) return void 0;
   const { text: text2, at, end } = textAround(line2.block, el, doc);
   const around2 = collapse2(`${text2.slice(Math.max(0, at - 60), at)}[${text2.slice(at, end)}]${text2.slice(end, end + 60)}`);
   const base = { el, prose: PROSE.has(line2.block.tag), line: around2, hover: stateCue(el, doc, "hover"), focus: stateCue(el, doc, "focus") };
-  const css = cssOf2(words3, doc);
+  const css = cssOf2(words4, doc);
   const beside = line2.before ?? line2.after;
   const nearby = cssOf2(beside, doc);
   if (!css || !nearby) return base;
@@ -31213,6 +31338,17 @@ function contrastMeasures(doc) {
     if (SKIP_TAGS.has(el.tag)) continue;
     add2(el, measureText(sheet, el));
     add2(el, measureComponent(sheet, el));
+  }
+  const texts2 = new Set(list2.flatMap(({ el, m: m3 }) => m3.subject === "text" ? [el] : []));
+  for (const c of doc.signals?.axe?.contrast ?? []) {
+    const el = axeTarget(doc, c);
+    if (c.result !== "undecided" || (el ? texts2.has(el) : styles.size >= doc.elements.length)) continue;
+    const at = el ?? doc.elements[0];
+    const base = { ...blank(sheet, at, "text", 4.5), ...el ? {} : { selector: c.target.join(" ") } };
+    list2.push({
+      el: at,
+      m: { ...base, outcome: "unmeasured", unresolved: "colour-syntax", axe: { verdict: "undecided", ...c.reason ? { reason: c.reason } : {} } }
+    });
   }
   measures.set(doc, { styles, list: list2 });
   return list2;
@@ -34735,7 +34871,7 @@ var rgaa_default = {
             id: "axe:html-lang-valid",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept \xAB ISO 639-1 ou ISO 639-2 et suivantes \xBB, so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question."
           },
           {
             id: "axe:html-xml-lang-mismatch",
@@ -34753,7 +34889,7 @@ var rgaa_default = {
             id: "lang-invalid",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept \xAB ISO 639-1 ou ISO 639-2 et suivantes \xBB, so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question."
           }
         ]
       }
@@ -36282,7 +36418,7 @@ var rgaa_default = {
             id: "radio-checkbox-group-ungrouped",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "Several radio buttons or checkboxes share a name and no grouping holds them. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own, or whose labels share a word, is candidate evidence: the glossary asks for a grouping \xAB lorsque les intitul\xE9s de label ne sont pas suffisants \xBB (\xAB Champs de m\xEAme nature \xBB)."
           }
         ]
       }
@@ -36316,7 +36452,7 @@ var rgaa_default = {
             id: "fieldset-legend-missing",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "A <fieldset> of several fields with no legend. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own is candidate evidence: the methodology of 11.6.1 accepts them in place of the legend when they tell the group the field belongs to. A <label> is not in its list."
           }
         ]
       }
@@ -39408,16 +39544,16 @@ var unrecorded = (doc, el) => {
 };
 function sentence(d2, subject, other, gap) {
   const colour = d2.colour.length ? `colour: ${list(d2.colour)}` : "no colour differs";
-  const words3 = d2.texts ? `; visible texts: ${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}` : "";
+  const words4 = d2.texts ? `; visible texts: ${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}` : "";
   switch (outcomeOf(d2)) {
     case "colour-only":
       return `${subject} differs from ${other} by its COLOUR ONLY (${list(d2.colour)}): same size, border and drawing, same visible text or none${gap}`;
     case "text":
       return `${subject} differs from ${other} by its colour (${list(d2.colour)}) and its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}), by nothing else${gap}: does the text say the state, or only name the element?`;
     case "unsettled":
-      return `${subject} against ${other}: ${colour}${words3}; NOT SETTLED by the capture: ${list(d2.unsettled)}`;
+      return `${subject} against ${other}: ${colour}${words4}; NOT SETTLED by the capture: ${list(d2.unsettled)}`;
     case "cue":
-      return `${subject} differs from ${other} by something other than colour: ${list(d2.cues)} (${colour}${words3})`;
+      return `${subject} differs from ${other} by something other than colour: ${list(d2.cues)} (${colour}${words4})`;
     default:
       return `${subject} is drawn like ${other}${d2.texts ? `, apart from its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])})` : ""}: no colour gives the state here`;
   }
@@ -39476,8 +39612,8 @@ function kindOf(doc, root) {
     const box = boxOf2(doc, el);
     const { drawn, content, shape, colour, certain } = pseudo(doc, el);
     const read2 = ["title", "src", "href", "xlink:href", "type", "checked", ...GEOMETRY].map((a2) => attr(el, a2) ?? null);
-    const words3 = el.children.some((c) => c.type === "text" && c.data.trim());
-    return [el.tag, shown(doc, el), css, css && bordersOf(doc, el, css), box && [box.w, box.h], drawn, content, shape, colour, certain, read2, words3];
+    const words4 = el.children.some((c) => c.type === "text" && c.data.trim());
+    return [el.tag, shown(doc, el), css, css && bordersOf(doc, el, css), box && [box.w, box.h], drawn, content, shape, colour, certain, read2, words4];
   });
   return JSON.stringify([drawnText(doc, root), parts]);
 }
@@ -39914,12 +40050,14 @@ var controlNameTitleOnly = {
 var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var MAX_UNSURE = 8;
 var joined = (runs3) => runs3.map((r2) => r2.text).join("").replace(/\s+/g, " ").trim();
-function nameHoldsLabel(runs3, name) {
-  if (runs3.some((r2) => !r2.unsure && !name.includes(normalizeName(r2.text)))) return false;
+var words = (s2) => normalizeName(s2).replaceAll(" ", "");
+function nameHoldsLabel(runs3, ariaLabel) {
+  const name = words(ariaLabel);
+  if (runs3.some((r2) => !r2.unsure && !name.includes(words(r2.text)))) return false;
   const parts = [...new Set(runs3.flatMap((r2) => r2.unsure ?? []))];
   if (parts.length > MAX_UNSURE) return true;
   for (let kept = 0; kept < 2 ** parts.length; kept++) {
-    const reading2 = normalizeName(joined(runs3.filter((r2) => !r2.unsure || kept & 1 << parts.indexOf(r2.unsure))));
+    const reading2 = words(joined(runs3.filter((r2) => !r2.unsure || kept & 1 << parts.indexOf(r2.unsure))));
     if (reading2 && name.includes(reading2)) return true;
   }
   return false;
@@ -39931,8 +40069,7 @@ function labelOutOfName(runs3, ariaLabel, alone) {
   if (silent && !(alone && runs3.some((r2) => r2.muted === "shown" && new RegExp("\\p{L}{2,}\\s+\\p{L}{2,}", "u").test(r2.text)))) return void 0;
   const visible2 = joined(silent ? runs3 : exposed);
   if (visible2.length < 3) return void 0;
-  const name = normalizeName(ariaLabel);
-  return normalizeName(visible2) && name && !nameHoldsLabel(runs3, name) ? visible2 : void 0;
+  return words(visible2) && words(ariaLabel) && !nameHoldsLabel(runs3, ariaLabel) ? visible2 : void 0;
 }
 var isTextAlone = (el) => descendants(el).every((d2) => d2.tag !== "svg" && textContent(d2).trim() !== "");
 function labelInNameMismatchFindings(doc, scope) {
@@ -40459,295 +40596,6 @@ function contentZones(doc) {
   }
   return zones;
 }
-
-// src/rules/next-metadata.ts
-var NEXT_METADATA = /export\s+(?:const\s+(?:metadata|generateMetadata)\b|(?:async\s+)?function\s+generateMetadata\b)/;
-var TITLE_KEY = /\btitle\s*:/;
-function exportsMetadataTitle(source) {
-  return NEXT_METADATA.test(source) && TITLE_KEY.test(source);
-}
-var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
-var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
-var UNDER_APP_DIR = /(?:^|\/)app\//;
-var posix = (file) => file.replace(/\\/g, "/");
-function isAppRouteFile(file) {
-  return APP_ROUTE_FILE.test(posix(file));
-}
-function isAppLayoutFile(file) {
-  return APP_LAYOUT_FILE.test(posix(file));
-}
-function isUnderAppDir(file) {
-  return UNDER_APP_DIR.test(posix(file));
-}
-
-// src/rules/mandatory.ts
-function titleSetByFramework(doc) {
-  if (doc.kind === "html") return false;
-  return exportsMetadataTitle(doc.source);
-}
-function doctypeOf(doc) {
-  if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
-  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
-}
-function declaredLanguage(doc, el) {
-  const lang = (attr(el, "lang") ?? "").trim();
-  if (lang) return lang;
-  return /XHTML\s+1\.1/i.test(doctypeOf(doc)) ? (attr(el, "xml:lang") ?? "").trim() : "";
-}
-function spreadMayDeclareLanguage(el) {
-  return dynamicSpreadMayProvide(el, ["lang", "xml:lang"]);
-}
-var htmlLangMissing = {
-  id: "html-lang-missing",
-  criteria: ["3.1.1"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    const lang = declaredLanguage(doc, html);
-    if (lang) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
-    return [
-      {
-        criteriaId: "3.1.1",
-        el: html,
-        msgId: "html-lang-missing"
-      }
-    ];
-  }
-};
-var documentLanguageMissing = {
-  id: "document-language-missing",
-  criteria: ["3.1.1"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    if (declaredLanguage(doc, html)) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
-    const ignored = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
-    const uncovered = doc.elements.find((el) => {
-      if (ignored.has(el.tag) || isDisplayHidden(el, doc)) return false;
-      const hasDirectText2 = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
-      if (!hasDirectText2) return false;
-      return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
-    });
-    if (!uncovered) return [];
-    return [{ criteriaId: "3.1.1", el: uncovered, msgId: "document-language-missing" }];
-  }
-};
-var htmlLangXmlLangMismatch = {
-  id: "html-lang-xml-lang-mismatch",
-  criteria: ["3.1.1"],
-  severity: "majeur",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    const lang = (attr(html, "lang") ?? "").trim();
-    const xmlLang = (attr(html, "xml:lang") ?? "").trim();
-    const primary = (value) => value.toLowerCase().split("-")[0];
-    if (!lang || !xmlLang || primary(lang) === primary(xmlLang)) return [];
-    return [{ criteriaId: "3.1.1", el: html, msgId: "html-lang-xml-lang-mismatch", params: { lang, xmlLang } }];
-  }
-};
-var duplicateAttribute = {
-  id: "duplicate-attribute",
-  criteria: ["4.1.2"],
-  severity: "majeur",
-  run(doc) {
-    if (doc.kind !== "html" || doc.lossy) return [];
-    const out = [];
-    const tag = /<([A-Za-z][\w:-]*)(\s[^<>]*?)\/?\s*>/gs;
-    const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
-    let match;
-    while (match = tag.exec(doc.source)) {
-      const body = match[2] ?? "";
-      const seen = /* @__PURE__ */ new Set();
-      let duplicate = "";
-      attribute.lastIndex = 0;
-      let a2;
-      while (a2 = attribute.exec(body)) {
-        const name = (a2[1] ?? "").toLowerCase();
-        if (!name) continue;
-        if (seen.has(name)) {
-          duplicate = name;
-          break;
-        }
-        seen.add(name);
-      }
-      if (!duplicate) continue;
-      const el = doc.elements.find((candidate) => candidate.start === match.index);
-      if (el) out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-attribute", params: { attr: duplicate } });
-    }
-    return out;
-  }
-};
-var titleMissingEmpty = {
-  id: "title-missing-empty",
-  criteria: ["2.4.2"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const titles = elementsByTag(doc, "title").filter((t3) => !ancestors(t3).some((a2) => a2.tag === "svg" || a2.tag === "math"));
-    const hasNonEmpty = doc.kind === "html" ? !!titles[0] && visibleText(titles[0]).length > 0 : titles.some((t3) => visibleText(t3).length > 0);
-    if (hasNonEmpty) return [];
-    if (titleSetByFramework(doc) || shellHeadInjected(doc)) return [];
-    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
-    if (!anchor) return [];
-    return [
-      {
-        criteriaId: "2.4.2",
-        el: anchor,
-        msgId: "title-missing-empty",
-        params: { titleState: titles.length ? "empty" : "absent" }
-      }
-    ];
-  }
-};
-function armsExclusive(a2, b) {
-  if (!a2 || !b) return false;
-  const sa = a2.split("/").filter(Boolean);
-  const sb = b.split("/").filter(Boolean);
-  const n = Math.min(sa.length, sb.length);
-  for (let i = 0; i < n; i++) {
-    if (sa[i] === sb[i]) continue;
-    const ca = /^c(\d+)/.exec(sa[i])?.[1];
-    const cb = /^c(\d+)/.exec(sb[i])?.[1];
-    return ca !== void 0 && ca === cb;
-  }
-  return false;
-}
-var VUE_IF = "v-if";
-var VUE_ARMS = ["v-else-if", "v-else"];
-function vueArms(el) {
-  const out = /* @__PURE__ */ new Map();
-  for (const node of [el, ...ancestors(el)]) {
-    const isArm = VUE_ARMS.some((a2) => node.attribs[a2] !== void 0);
-    if (node.attribs[VUE_IF] === void 0 && !isArm) continue;
-    const siblings2 = (node.parent?.children ?? []).filter((c) => c.type === "element");
-    let i = siblings2.indexOf(node);
-    let arm = 0;
-    while (i > 0 && VUE_ARMS.some((a2) => siblings2[i].attribs[a2] !== void 0)) {
-      i--;
-      arm++;
-    }
-    if (siblings2[i]?.attribs[VUE_IF] === void 0) continue;
-    out.set(siblings2[i].start, arm);
-  }
-  return out;
-}
-function sfcArmsExclusive(a2, b) {
-  const ma = vueArms(a2);
-  if (!ma.size) return false;
-  const mb2 = vueArms(b);
-  for (const [head, arm] of ma) if (mb2.has(head) && mb2.get(head) !== arm) return true;
-  return false;
-}
-var duplicateId = {
-  id: "duplicate-id",
-  criteria: ["4.1.2"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    const byId2 = /* @__PURE__ */ new Map();
-    for (const { id, el } of allIds(doc)) {
-      if (id.includes("{")) continue;
-      const prior = byId2.get(id);
-      if (!prior) {
-        byId2.set(id, [el]);
-        continue;
-      }
-      if (prior.some((p2) => !armsExclusive(p2.branchArm, el.branchArm) && !sfcArmsExclusive(p2, el))) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-id", params: { id } });
-      }
-      prior.push(el);
-    }
-    return out;
-  }
-};
-var inlineLangChangeMissing = {
-  id: "inline-lang-change-missing",
-  criteria: ["3.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag === "html") continue;
-      if (!hasAttr(el, "lang")) continue;
-      if ((attr(el, "lang") ?? "").trim() === "") {
-        out.push({
-          criteriaId: "3.1.2",
-          el,
-          msgId: "inline-lang-change-missing",
-          params: { tag: el.tag }
-        });
-      }
-    }
-    return out;
-  }
-};
-var BCP47 = /^([A-Za-z]{2,3}|[xXiI])(-[A-Za-z0-9]{1,8})*$/;
-var TWO_LETTER_SUBTAGS = new Set(
-  "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu in iw ji jw mo sh".split(" ")
-);
-var THREE_LETTER_SHADOWED = new Set(
-  "eng fra fre deu ger spa ita por nld dut rus zho chi jpn kor ara pol swe nob nno dan fin ces cze ell gre tur heb hin hun ron rum ukr cat eus baq glg ltz gle gla cym wel isl ice lit lav est slk slo slv hrv srp bul mkd mac sqi alb hye arm kat geo fas per urd ben tam tel vie tha ind bre cos epo lat afr bel bos mlt".split(" ")
-);
-function primarySubtagUnregistered(lang) {
-  const primary = (lang.split("-")[0] ?? "").toLowerCase();
-  if (primary.length === 2) return !TWO_LETTER_SUBTAGS.has(primary);
-  if (primary.length === 3) return THREE_LETTER_SHADOWED.has(primary);
-  return false;
-}
-function governsText(el, doc) {
-  const walk4 = (n) => {
-    if (n.type === "text") return n.data.trim() !== "";
-    if (hasAttr(n, "lang")) return false;
-    if (isDisplayHidden(n, doc)) return false;
-    if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
-    return n.children.some(walk4);
-  };
-  return el.children.some(walk4);
-}
-function boundToExpression(doc, value) {
-  const expressive = doc.kind === "jsx-ast" || doc.kind === "jsx-lossy" || doc.kind === "sfc";
-  return expressive && value.startsWith("{") && value.endsWith("}");
-}
-var langInvalid = {
-  id: "lang-invalid",
-  criteria: ["3.1.1", "3.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const lang = (attr(el, "lang") ?? "").trim();
-      if (!lang) continue;
-      if (boundToExpression(doc, lang)) continue;
-      if (BCP47.test(lang) && !primarySubtagUnregistered(lang)) continue;
-      if (el.tag !== "html" && !governsText(el, doc)) continue;
-      out.push({
-        criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
-        el,
-        msgId: "lang-invalid",
-        params: { lang, tag: el.tag }
-      });
-    }
-    return out;
-  }
-};
-var mandatoryRules = [
-  htmlLangMissing,
-  documentLanguageMissing,
-  htmlLangXmlLangMismatch,
-  titleMissingEmpty,
-  duplicateId,
-  duplicateAttribute,
-  inlineLangChangeMissing,
-  langInvalid
-];
 
 // src/context-change.ts
 var TOGGLE_ROLES = /* @__PURE__ */ new Set(["checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio", "option"]);
@@ -41849,6 +41697,34 @@ function bulletParagraphRuns(doc) {
   }
   return out;
 }
+function linkRuns(doc) {
+  const out = [];
+  const held = /* @__PURE__ */ new Map();
+  for (const l of doc.elements) if (isLink(l) || rendersNativeLink(doc, l)) for (const a2 of [l, ...ancestors(l)]) held.set(a2, (held.get(a2) ?? 0) + 1);
+  for (const parent of held.keys()) {
+    if (["ul", "ol", "dl", "tr"].includes(parent.tag) || ["list", "menu", "menubar", "tablist", "row"].includes(roleOf4(parent))) continue;
+    const least = [parent, ...ancestors(parent)].some((a2) => a2.tag === "nav" || roleOf4(a2) === "navigation") ? 2 : 3;
+    let run = [];
+    const end = () => {
+      if (run.length >= least) out.push(run);
+      run = [];
+    };
+    for (const c of parent.children) {
+      if (c.type === "text") {
+        if (/[^\s|·•/>–—-]/u.test(c.data)) end();
+        continue;
+      }
+      if (c.tag === "br") continue;
+      const alike2 = run[0] === void 0 || run[0].tag === c.tag && roleOf4(run[0]) === roleOf4(c);
+      if (!alike2) end();
+      if (held.get(c) !== 1 || SHOWS_MORE_THAN_A_LINK.has(c.tag)) end();
+      else run.push(c);
+    }
+    end();
+  }
+  return out;
+}
+var SHOWS_MORE_THAN_A_LINK = /* @__PURE__ */ new Set(["ul", "ol", "dl", "table", "form"]);
 var SITEMAP_ADDRESS = /plan[-_]du[-_]site|sitemap|site[-_]map/i;
 var SITEMAP_TEXT = /\bplan du site\b|\bsite ?map\b/i;
 var INTERACTIVE_TAGS = ["a", "button", "input", "select", "textarea", "summary", "details", "label"];
@@ -42233,11 +42109,11 @@ function displacedStops(docs) {
 var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf4(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
 var quoted3 = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
-var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var words2 = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var REPEAT_MIN = 12;
 function repeats(alternative, text2) {
-  const a2 = words(alternative);
-  const b = words(text2);
+  const a2 = words2(alternative);
+  const b = words2(text2);
   if (!a2 || !b) return false;
   return a2 === b || a2.length >= REPEAT_MIN && ` ${b} `.includes(` ${a2} `) || b.length >= REPEAT_MIN && ` ${a2} `.includes(` ${b} `);
 }
@@ -42348,7 +42224,7 @@ function imagesOf(d2) {
         const twin = near2.find(([, text2]) => repeats(alternative, text2));
         if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted3(twin[1], 80)} (${forks})`);
       }
-      const bare = words(alternative);
+      const bare = words2(alternative);
       if (FILE_NAME_ALT.test(alternative)) leads2.push(`its alternative is a file name (${forks})`);
       else if (GENERIC_ALT.has(bare)) leads2.push(`its alternative is a generic word (${forks})`);
       const consentBox = !control && (consentContainerOf(e) || ancestors(e).some((a2) => !["body", "html"].includes(a2.tag) && CONSENT_BOX.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`)));
@@ -42714,9 +42590,9 @@ var CONTENT_BINDING = /html|text|bind|children|content/i;
 var REFERS_TO_ID = ["aria-describedby", "aria-labelledby", "aria-errormessage", "aria-controls", "aria-owns", "aria-details"];
 function emptyParagraphs(d2) {
   const awaited = new Set(d2.elements.flatMap((e) => REFERS_TO_ID.flatMap((a2) => (attr(e, a2) ?? "").split(/\s+/))));
-  const written = new Set([...d2.signals?.scripts?.updates ?? [], ...d2.signals?.scripts?.liveRegions ?? []].map((u2) => u2.i));
+  const written2 = new Set([...d2.signals?.scripts?.updates ?? [], ...d2.signals?.scripts?.liveRegions ?? []].map((u2) => u2.i));
   return elementsByTag(d2, "p").filter(
-    (e) => e.children.every((c) => c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br") && !inNonRendered(e) && !notDisplayed(d2, e) && ![e, ...ancestors(e)].some((a2) => attr(a2, "aria-live") !== void 0 || ["status", "alert", "log", "timer"].includes(roleOf4(a2))) && !hasDynamicSpread(e) && !Object.keys(e.attribs).some((a2) => CONTENT_BINDING.test(a2)) && !awaited.has(attr(e, "id") ?? "\0") && !written.has(d2.elements.indexOf(e))
+    (e) => e.children.every((c) => c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br") && !inNonRendered(e) && !notDisplayed(d2, e) && ![e, ...ancestors(e)].some((a2) => attr(a2, "aria-live") !== void 0 || ["status", "alert", "log", "timer"].includes(roleOf4(a2))) && !hasDynamicSpread(e) && !Object.keys(e.attribs).some((a2) => CONTENT_BINDING.test(a2)) && !awaited.has(attr(e, "id") ?? "\0") && !written2.has(d2.elements.indexOf(e))
   );
 }
 function headingAnchors(docs, tags) {
@@ -42996,6 +42872,14 @@ var SUBJECTS = {
         `<${e.tag}> reads as a list (lines opening on a bullet or a numeral) but is not marked up as one: "${t(e, 60)}" \u2014 RGAA 9.3.1/9.3.2`,
         `fakelist|${t(e, 60)}`
       )
+    ),
+    ...linkRuns(d2).map(
+      (run) => h(
+        d2,
+        run[0],
+        `${run.length} links follow one another with no list markup${ancestors(run[0]).some((a2) => a2.tag === "nav") ? ", in a <nav>" : ""}: ${run.slice(0, 8).map((e) => `"${t(e, 30)}"`).join(", ")} \u2014 do they read as a list (a menu is one, RGAA 9.3.1), or as separate links?`,
+        `linkrun|${run.map((e) => t(e, 30)).join("|")}`
+      )
     )
   ]),
   // Landmarks and the navigation structure that lets a user bypass repeated blocks.
@@ -43260,12 +43144,12 @@ var SUBJECTS = {
     (d2) => d2.elements.flatMap((e) => {
       const command = isCommand2(e);
       if (!command && !(e.tag === "a" && attr(e, "href") !== void 0) || inNonRendered(e) || insideRoleImg(e)) return [];
-      const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
+      const written2 = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
       const input = e.tag === "input";
-      const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
+      const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written2(attr(e, "value") ?? "") : "";
       const shown3 = input ? value : shownText(d2, e);
       const named4 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
-      const name = input && !named4 ? "" : written(accessibleName(e, d2));
+      const name = input && !named4 ? "" : written2(accessibleName(e, d2));
       if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown3}`)) return [];
       const text2 = `${name} ${shown3}`;
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text2) || englishTermsIn(text2).length > 0);
@@ -43299,16 +43183,20 @@ var SUBJECTS = {
   //
   // Same correction as 13.2 and 7.4 further down: the refusal was right about the rule and
   // wrong about the SUBJECT.
-  declaredLang: (docs) => docs.flatMap(
-    (d2) => elementsByTag(d2, "html").filter((e) => (attr(e, "lang") ?? attr(e, "xml:lang") ?? "").trim() !== "").map(
-      (e) => h(
-        d2,
-        e,
-        `<html lang="${attr(e, "lang") ?? attr(e, "xml:lang")}"> \u2014 is this code the language the content is actually written in?`,
-        `declaredlang|${attr(e, "lang") ?? attr(e, "xml:lang")}`
-      )
-    )
-  ),
+  //
+  // …and on a page whose root declares nothing, the codes are those its texts carry: « sur l'élément
+  // racine html ou sur chaque élément de la page concerné » (glossary, « Langue par défaut »). Read
+  // where 8.3 reads them (src/document-identity.ts), so that what satisfies one is judged by the other.
+  declaredLang: (docs) => docs.flatMap((d2) => {
+    const own = defaultLanguage(d2)?.carriers ?? [];
+    const root = elementsByTag(d2, "html")[0];
+    const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
+    return [...own, ...root && xml ? [{ el: root, code: xml }] : []].map(({ el, code: code2 }) => {
+      const shown3 = code2 || "(set when the page is rendered)";
+      const text2 = el.tag === "html" ? "" : ` "${t(el, 60)}"`;
+      return h(d2, el, `<${el.tag} lang="${shown3}">${text2} \u2014 is this code the language the content is actually written in?`, `declaredlang|${code2}`);
+    });
+  }),
   docLang: (docs) => docs.flatMap(
     (d2) => elementsByTag(d2, "html").map(
       (e) => h(d2, e, `<html lang="${attr(e, "lang") ?? ""}"> \u2014 is it present, valid, and the language of the content?`, `doclang|${attr(e, "lang") ?? ""}`)
@@ -43334,9 +43222,7 @@ var SUBJECTS = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all2 = docs.flatMap(
-      (d2) => elementsByTag(d2, "title").filter((e) => !ancestors(e).some((a2) => a2.tag === "svg")).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(e, 80), state: pageState(d2) }))
-    );
+    const all2 = docs.flatMap((d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(e, 80), state: pageState(d2) })));
     const byTitle = /* @__PURE__ */ new Map();
     for (const x2 of all2) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
     return all2.map(({ d: d2, e, page, title, state }) => {
@@ -44702,7 +44588,6 @@ var PACK_SUBJECTS = {
 var EXISTENCE_SUBJECTS = /* @__PURE__ */ new Set([
   "images",
   "tables",
-  "lists",
   "links",
   "controls",
   "autocomplete",
@@ -44730,7 +44615,7 @@ var EXISTENCE_SUBJECTS = /* @__PURE__ */ new Set([
 var ALWAYS_APPLICABLE = {
   rgaa: /* @__PURE__ */ new Set(["8.1", "8.2", "8.3", "8.5", "10.1", "10.3", "10.4", "10.11", "10.12", "12.8", "13.9"])
 };
-var PRESENCE_SUBJECTS = /* @__PURE__ */ new Set(["pointerActions", "cryptic"]);
+var PRESENCE_SUBJECTS = /* @__PURE__ */ new Set(["pointerActions", "cryptic", "lists"]);
 var subjectsForSc = (sc) => SC_SUBJECTS[sc] ?? [];
 var ownPackSubjects = (standard, id) => PACK_SUBJECTS[standard]?.[id];
 function subjectsForPackCriterion(standard, id, scs) {
@@ -44770,6 +44655,251 @@ function harvestSubjects(ids2, docs) {
   }
   return out;
 }
+
+// src/rules/mandatory.ts
+var htmlLangMissing = {
+  id: "html-lang-missing",
+  criteria: ["3.1.1"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const html = elementsByTag(doc, "html")[0];
+    if (!html || defaultLanguage(doc)?.carriers.some(({ el }) => el === html)) return [];
+    return [
+      {
+        criteriaId: "3.1.1",
+        el: html,
+        msgId: "html-lang-missing"
+      }
+    ];
+  }
+};
+var documentLanguageMissing = {
+  id: "document-language-missing",
+  criteria: ["3.1.1"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const uncovered = defaultLanguage(doc)?.uncovered;
+    if (!uncovered) return [];
+    return [{ criteriaId: "3.1.1", el: uncovered, msgId: "document-language-missing" }];
+  }
+};
+var htmlLangXmlLangMismatch = {
+  id: "html-lang-xml-lang-mismatch",
+  criteria: ["3.1.1"],
+  severity: "majeur",
+  scope: "page",
+  run(doc) {
+    const html = elementsByTag(doc, "html")[0];
+    if (!html) return [];
+    const lang = (attr(html, "lang") ?? "").trim();
+    const xmlLang = (attr(html, "xml:lang") ?? "").trim();
+    const primary = (value) => value.toLowerCase().split("-")[0];
+    if (!lang || !xmlLang || primary(lang) === primary(xmlLang)) return [];
+    if (boundToExpression(doc, lang) || boundToExpression(doc, xmlLang)) return [];
+    return [{ criteriaId: "3.1.1", el: html, msgId: "html-lang-xml-lang-mismatch", params: { lang, xmlLang } }];
+  }
+};
+var duplicateAttribute = {
+  id: "duplicate-attribute",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  run(doc) {
+    if (doc.kind !== "html" || doc.lossy) return [];
+    const out = [];
+    const tag = /<([A-Za-z][\w:-]*)(\s[^<>]*?)\/?\s*>/gs;
+    const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+    let match;
+    while (match = tag.exec(doc.source)) {
+      const body = match[2] ?? "";
+      const seen = /* @__PURE__ */ new Set();
+      let duplicate = "";
+      attribute.lastIndex = 0;
+      let a2;
+      while (a2 = attribute.exec(body)) {
+        const name = (a2[1] ?? "").toLowerCase();
+        if (!name) continue;
+        if (seen.has(name)) {
+          duplicate = name;
+          break;
+        }
+        seen.add(name);
+      }
+      if (!duplicate) continue;
+      const el = doc.elements.find((candidate) => candidate.start === match.index);
+      if (el) out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-attribute", params: { attr: duplicate } });
+    }
+    return out;
+  }
+};
+var titleMissingEmpty = {
+  id: "title-missing-empty",
+  criteria: ["2.4.2"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const titleState2 = titleState(doc);
+    if (titleState2 === "written" || titleState2 === "unresolved") return [];
+    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
+    if (!anchor) return [];
+    return [
+      {
+        criteriaId: "2.4.2",
+        el: anchor,
+        msgId: "title-missing-empty",
+        params: { titleState: titleState2 }
+      }
+    ];
+  }
+};
+function armsExclusive(a2, b) {
+  if (!a2 || !b) return false;
+  const sa = a2.split("/").filter(Boolean);
+  const sb = b.split("/").filter(Boolean);
+  const n = Math.min(sa.length, sb.length);
+  for (let i = 0; i < n; i++) {
+    if (sa[i] === sb[i]) continue;
+    const ca = /^c(\d+)/.exec(sa[i])?.[1];
+    const cb = /^c(\d+)/.exec(sb[i])?.[1];
+    return ca !== void 0 && ca === cb;
+  }
+  return false;
+}
+var VUE_IF = "v-if";
+var VUE_ARMS = ["v-else-if", "v-else"];
+function vueArms(el) {
+  const out = /* @__PURE__ */ new Map();
+  for (const node of [el, ...ancestors(el)]) {
+    const isArm = VUE_ARMS.some((a2) => node.attribs[a2] !== void 0);
+    if (node.attribs[VUE_IF] === void 0 && !isArm) continue;
+    const siblings2 = (node.parent?.children ?? []).filter((c) => c.type === "element");
+    let i = siblings2.indexOf(node);
+    let arm = 0;
+    while (i > 0 && VUE_ARMS.some((a2) => siblings2[i].attribs[a2] !== void 0)) {
+      i--;
+      arm++;
+    }
+    if (siblings2[i]?.attribs[VUE_IF] === void 0) continue;
+    out.set(siblings2[i].start, arm);
+  }
+  return out;
+}
+function sfcArmsExclusive(a2, b) {
+  const ma = vueArms(a2);
+  if (!ma.size) return false;
+  const mb2 = vueArms(b);
+  for (const [head, arm] of ma) if (mb2.has(head) && mb2.get(head) !== arm) return true;
+  return false;
+}
+var duplicateId = {
+  id: "duplicate-id",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    const byId2 = /* @__PURE__ */ new Map();
+    for (const { id, el } of allIds(doc)) {
+      if (id.includes("{")) continue;
+      const prior = byId2.get(id);
+      if (!prior) {
+        byId2.set(id, [el]);
+        continue;
+      }
+      if (prior.some((p2) => !armsExclusive(p2.branchArm, el.branchArm) && !sfcArmsExclusive(p2, el))) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-id", params: { id } });
+      }
+      prior.push(el);
+    }
+    return out;
+  }
+};
+var inlineLangChangeMissing = {
+  id: "inline-lang-change-missing",
+  criteria: ["3.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag === "html") continue;
+      if (!hasAttr(el, "lang")) continue;
+      if ((attr(el, "lang") ?? "").trim() === "") {
+        out.push({
+          criteriaId: "3.1.2",
+          el,
+          msgId: "inline-lang-change-missing",
+          params: { tag: el.tag }
+        });
+      }
+    }
+    return out;
+  }
+};
+var BCP47 = /^([A-Za-z]{2,3}|[xXiI])(-[A-Za-z0-9]{1,8})*$/;
+var TWO_LETTER_SUBTAGS = new Set(
+  "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu in iw ji jw mo sh".split(" ")
+);
+var THREE_LETTER_SHADOWED = new Set(
+  "eng fra fre deu ger spa ita por nld dut rus zho chi jpn kor ara pol swe nob nno dan fin ces cze ell gre tur heb hin hun ron rum ukr cat eus baq glg ltz gle gla cym wel isl ice lit lav est slk slo slv hrv srp bul mkd mac sqi alb hye arm kat geo fas per urd ben tam tel vie tha ind bre cos epo lat afr bel bos mlt".split(" ")
+);
+var primarySubtagOf = (lang) => (lang.split("-")[0] ?? "").toLowerCase();
+var isIso6392 = (lang) => BCP47.test(lang) && THREE_LETTER_SHADOWED.has(primarySubtagOf(lang));
+var doubtForAxe = (ruleId, html) => {
+  const lang = /^axe:(html-lang-valid|valid-lang)$/.test(ruleId) ? /\slang\s*=\s*["']?([^"'\s>]+)/i.exec(html ?? "")?.[1] : void 0;
+  return lang && isIso6392(lang) ? { doubt: "iso-639-2" } : {};
+};
+function primarySubtagUnregistered(lang) {
+  const primary = primarySubtagOf(lang);
+  return primary.length === 2 ? !TWO_LETTER_SUBTAGS.has(primary) : THREE_LETTER_SHADOWED.has(primary);
+}
+function governsText(el, doc) {
+  const walk4 = (n) => {
+    if (n.type === "text") return n.data.trim() !== "";
+    if (hasAttr(n, "lang")) return false;
+    if (isDisplayHidden(n, doc)) return false;
+    if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
+    return n.children.some(walk4);
+  };
+  return el.children.some(walk4);
+}
+function boundToExpression(doc, value) {
+  const expressive = doc.kind === "jsx-ast" || doc.kind === "jsx-lossy" || doc.kind === "sfc";
+  return expressive && value.startsWith("{") && value.endsWith("}") || written(doc, value) === "unknown";
+}
+var langInvalid = {
+  id: "lang-invalid",
+  criteria: ["3.1.1", "3.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const lang = (attr(el, "lang") ?? "").trim();
+      if (!lang) continue;
+      if (boundToExpression(doc, lang)) continue;
+      if (BCP47.test(lang) && !primarySubtagUnregistered(lang)) continue;
+      if (el.tag !== "html" && !governsText(el, doc)) continue;
+      const doubt = isIso6392(lang) ? "iso-639-2" : void 0;
+      out.push({
+        criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
+        el,
+        msgId: "lang-invalid",
+        params: { lang, tag: el.tag, ...doubt ? { doubt } : {} },
+        ...doubt ? { doubt } : {}
+      });
+    }
+    return out;
+  }
+};
+var mandatoryRules = [
+  htmlLangMissing,
+  documentLanguageMissing,
+  htmlLangXmlLangMismatch,
+  titleMissingEmpty,
+  duplicateId,
+  duplicateAttribute,
+  inlineLangChangeMissing,
+  langInvalid
+];
 
 // src/rules/frames.ts
 var iframeTitleMissing = {
@@ -46432,6 +46562,26 @@ var placeholderAsLabel = {
     return out;
   }
 };
+function hasOwnWords(el, doc) {
+  if (["title", "aria-label"].some((name) => (boundAttr(el, name) ?? "").trim() !== "")) return true;
+  return ["aria-labelledby", "aria-describedby"].some((name) => {
+    const ids2 = (attr(el, name) ?? "").trim();
+    if (!ids2) return attr(el, name) === void 0 && hasBoundAttr(el, name);
+    if (ids2.includes("{")) return true;
+    return ids2.split(/\s+/).some((id) => {
+      const ref = doc.byId.get(id);
+      return ref ? accessibleName(ref, doc) !== "" || visibleText(ref) !== "" : doc.kind !== "html";
+    });
+  });
+}
+function labelsShareWords(fields, doc) {
+  const said3 = fields.map(
+    (el) => labelsOf(el, doc).map((l) => textContent(l)).join(" ")
+  );
+  if (doc.kind !== "html" && said3.some((s2) => s2.includes("{"))) return true;
+  const [first, ...others] = said3.map((s2) => new Set(s2.toLowerCase().match(new RegExp("\\p{L}{4,}", "gu")) ?? []));
+  return [...first ?? []].some((word) => others.every((o) => o.has(word)));
+}
 var fieldsetLegendMissing = {
   id: "fieldset-legend-missing",
   criteria: ["1.3.1"],
@@ -46445,12 +46595,10 @@ var fieldsetLegendMissing = {
       if (legend && legend.type === "element" && visibleText(legend)) continue;
       if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
       if (contentInjected(el)) continue;
-      if (descendants(el).filter((d2) => isFormField(d2) || !isIntrinsic(d2.tag)).length < 2) continue;
-      out.push({
-        criteriaId: "1.3.1",
-        el,
-        msgId: "fieldset-legend-missing"
-      });
+      const fields = descendants(el).filter((d2) => isFormField(d2) || !isIntrinsic(d2.tag));
+      if (fields.length < 2) continue;
+      const own = fields.every((f2) => hasOwnWords(f2, doc));
+      out.push({ criteriaId: "1.3.1", el, msgId: "fieldset-legend-missing", ...own ? { doubt: "own-names", params: { doubt: "own-names" } } : {} });
     }
     return out;
   }
@@ -46742,11 +46890,13 @@ var radioCheckboxGroupUngrouped = {
       const type = (attr(members[0], "type") ?? "").trim().toLowerCase();
       if (type === "checkbox" && checkboxPerTableRow(members)) continue;
       const name = (attr(members[0], "name") ?? "").trim();
+      const own = members.every((m3) => hasOwnWords(m3, doc)) || labelsShareWords(members, doc);
       out.push({
         criteriaId: "1.3.1",
         el: members[0],
         msgId: "radio-checkbox-group-ungrouped",
-        params: { type, name, count: members.length }
+        params: { type, name, count: members.length, ...own ? { doubt: "own-names" } : {} },
+        ...own ? { doubt: "own-names" } : {}
       });
     }
     return out;
@@ -54290,16 +54440,16 @@ function stepLabel(s2, typed = []) {
   );
 }
 function stepPageId(journey, n, s2, typed = []) {
-  let words3 = stepLabel(s2, typed);
-  if (n === 0) words3 = "start";
+  let words4 = stepLabel(s2, typed);
+  if (n === 0) words4 = "start";
   else if (s2.action === "goto") {
     try {
       const u2 = new URL(s2.url ?? "", "http://x.invalid");
-      words3 = veil(`goto ${u2.pathname}${u2.hash}`, typed);
+      words4 = veil(`goto ${u2.pathname}${u2.hash}`, typed);
     } catch {
     }
   }
-  const slug4 = words3.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  const slug4 = words4.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
   return `${journey}-${String(n).padStart(2, "0")}${slug4 ? `-${slug4}` : ""}`;
 }
 function listJourneyFiles(root) {
@@ -57495,14 +57645,14 @@ var GRAMMAR = /^(?:the|this|that|these|those|and|but|for|with|without|from|into|
 var AUDIT = /^(?:non$|fix|correct|corrig|adress|address|resol|resou|solv|remed|repair|repar|handl|trait|improv|amelior|ensur|assur|veill|mak(?:e|es|ing)$|rend(?:re|ez|s|u|er|ered)?$|faire$|fait(?:es)?$|appl(?:y|ied|iqu)|need|besoin|necess|issue|problem|defect|defaut|anomal|nonconform|conform|complian|comply|compl(?:ies|ied)$|respect|violat|fail|echou|echec|pass(?:e|es|ed|ent)?$|meet|satisf|valid|accessib|a11y|standard|referenti|rgaa|wcag|eaa$|criteri|criter|critere|test|rule|regle|requir|exig|guideline|recommend|recommand|norm(?:e|es|ati\w+)?$|audit|report|rapport|signal|relev|find|found|constat|cit(?:e|ed|ee|es|ees)$|concern|element|page|site|user|utilisat|person|appropri|proper|adequat|adapt|suitabl|good$|best$|bonne|practic|pratiqu|see$|voir$|voyez$|refer|check|verif|controle|again$|longer$|run$|rerun|relanc|rejou|axe$|core$|ultra11y|tool|outil|follow|suiv|possible|work|fonctionn)/;
 var NAMED2 = /`[^`]+`|<\/?[a-z][^<>]*>|\b(?:aria|data)-[a-z]+\b|\b[a-z-]+="[^"]*"|«[^»]+»|“[^”]+”|"[^"]+"|\b\d+(?:[.,]\d+)?\s?(?::\s?1\b|(?:px|r?em|ms|s)\b|%)/gi;
 var plain2 = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-var words2 = (s2) => (plain2(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
+var words3 = (s2) => (plain2(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
 function said2(text2) {
   const bare = text2.replace(/https?:\/\/\S+/gi, " ");
   const named4 = (bare.match(NAMED2) ?? []).filter(
-    (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words2(n).length > 0
+    (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words3(n).length > 0
   );
-  return { named: named4, words: new Set(words2(bare.replace(NAMED2, " ")).map(stem)) };
+  return { named: named4, words: new Set(words3(bare.replace(NAMED2, " ")).map(stem)) };
 }
 var wouldFitAnyDefect = (text2) => {
   const s2 = said2(text2);
@@ -57511,7 +57661,7 @@ var wouldFitAnyDefect = (text2) => {
 function pointsAt(action, f2) {
   const s2 = said2(action);
   if (s2.named.length) return true;
-  const evidence = new Set(words2(`${f2.message} ${f2.selector ?? ""} ${f2.snippet}`).map(stem));
+  const evidence = new Set(words3(`${f2.message} ${f2.selector ?? ""} ${f2.snippet}`).map(stem));
   return [...s2.words].some((w2) => evidence.has(w2));
 }
 function readCorrection(raw, f2) {
@@ -58023,9 +58173,9 @@ function nameFromUrl(url) {
   }
   const last = path.split("/").filter(Boolean).pop();
   if (!last) return "Accueil";
-  const words3 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
-  if (!words3) return "Accueil";
-  return words3.charAt(0).toUpperCase() + words3.slice(1);
+  const words4 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
+  if (!words4) return "Accueil";
+  return words4.charAt(0).toUpperCase() + words4.slice(1);
 }
 function canonicalUrl(url) {
   try {
@@ -58568,7 +58718,7 @@ function proposeSample(inputs, opts) {
   const bare = strippedTitles(titles);
   const pages = pageInputs.map((i) => {
     const parsed = parseUrl(i.url);
-    const words3 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
+    const words4 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
     const root = parsed.segments.length === 0 || /^index\.x?html?$/i.test(parsed.segments.join("/"));
     return {
       key: keyOf(i),
@@ -58581,7 +58731,7 @@ function proposeSample(inputs, opts) {
       parsed,
       depth: root ? 0 : parsed.segments.length,
       hasQuery: parsed.query.length ? 1 : 0,
-      urlHay: norm3(`${words3.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
+      urlHay: norm3(`${words4.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
       titleHay: norm3(bare.get(keyOf(i)) ?? ""),
       ...i.html ? { facts: readFacts(i.html, i.url) } : {}
     };
@@ -63628,7 +63778,7 @@ function ruleMatches(ruleId, patterns) {
   }
   return false;
 }
-var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent) ? "candidate" : rule?.effect;
+var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent || finding.doubt) ? "candidate" : rule?.effect;
 function citeSizedTest(pc, f2) {
   const { fontSize, fontWeight = 400, subject } = f2.contrast ?? {};
   if (f2.normativeRef || subject !== "text" || fontSize === void 0 || !pc.automation?.textSizes) return f2;
@@ -65149,6 +65299,12 @@ var unexercised = (standard, criterion, e) => (asksEachField(standard, criterion
   // for want of a finding (#254).
   standard === "rgaa" && GRAPHIC[criterion] ? e.untriedGraphics?.[GRAPHIC[criterion]] : void 0
 )) ?? [];
+function asksTextContrast({ standard, test }) {
+  if (isCore(standard)) return false;
+  const pack = loadPack(standard);
+  const criterion = getCriterion(pack, test) ?? getCriterion(pack, test.slice(0, test.lastIndexOf(".")));
+  return criterion?.appliesTo?.ruleIds.includes("rendered-contrast") ?? false;
+}
 function evidenceOfSubject(id) {
   const [kind, what] = id.split(":");
   if (kind === "rendered") {
@@ -65257,6 +65413,11 @@ function collectionFor(audit, q3) {
     if (missing.includes(need) || !need.startsWith("probe:") || !unopened.includes(STRESS_RULES[need.slice(6)] ?? "")) continue;
     missing.push(need);
     explain(entry2, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog, a panel or a slide that no captured state shows" }]);
+  }
+  if (required.includes("styles.json") && !missing.includes("styles.json") && asksTextContrast(q3) && unopened.some((id) => renderedRulesFor("1.4.3").includes(id))) {
+    missing.push("styles.json");
+    const detail = "the page holds a text that no captured state shows, and whose contrast is insufficient or could not be measured";
+    explain(entry2, [{ code: "not-collected", artefact: "styles.json", detail }]);
   }
   const blocked = whole(entry2).length > 0;
   if (q3.viewport !== void 0) {
@@ -66046,16 +66207,16 @@ function foldDoc(acc, doc, graph) {
   for (const [id, pred] of STATIC_PREDS) {
     if (!acc.applicable.get(id) && pred(doc)) acc.applicable.set(id, true);
   }
-  const htmlRoot = elementsByTag(doc, "html")[0];
-  const lang = htmlRoot ? (attr(htmlRoot, "lang") ?? "").trim() : "";
-  const xmlLang = htmlRoot ? (attr(htmlRoot, "xml:lang") ?? "").trim() : "";
-  const languageSpreadMayApply = htmlRoot && dynamicSpreadMayProvide(htmlRoot, ["lang", "xml:lang"]);
-  const languagePinnedAfterSpread = htmlRoot && (Boolean(lang) && !dynamicSpreadMayProvide(htmlRoot, ["lang"]) || Boolean(xmlLang) && !dynamicSpreadMayProvide(htmlRoot, ["xml:lang"]));
-  const languageMayRemainDynamic = languageSpreadMayApply && !(lang || xmlLang ? languagePinnedAfterSpread : false);
-  if (htmlRoot && languageMayRemainDynamic) {
+  if (defaultLanguage(doc)?.unresolved) {
     acc.uncertainStatic.set(
       "3.1.1",
-      "The page language may be supplied or overridden by a dynamic spread on <html>; inspect the rendered element or the spread value before deciding conformity."
+      "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity."
+    );
+  }
+  if (isFullDocument(doc) && titleState(doc) === "unresolved") {
+    acc.uncertainStatic.set(
+      "2.4.2",
+      `The <title> of ${doc.file} is only known once the page is rendered: the source holds an expression or a framework placeholder. Check the rendered title before deciding conformity.`
     );
   }
   for (const [id, pred] of SUBJECT_PREDS) {
@@ -66391,6 +66552,7 @@ function axeFindings(violations, doc, page, own) {
         page,
         ...measuredElement(doc, n),
         ...equivalentForAxe(ruleId, axeTarget(doc, n), doc),
+        ...doubtForAxe(ruleId, n.html),
         ...advisory ? { advisory: true } : {}
       });
     }
@@ -69278,17 +69440,17 @@ function writeHumanReview(review, outDir, render2) {
   };
   const was = resumed && about(resumed);
   const is = about(review.file);
-  const written = new Map((before?.entries ?? []).filter(isDecidedEntry).map((e) => [e.id, e]));
+  const written2 = new Map((before?.entries ?? []).filter(isDecidedEntry).map((e) => [e.id, e]));
   let kept = 0;
   const entries = review.file.entries.map((e) => {
-    const old = written.get(e.id);
+    const old = written2.get(e.id);
     if (!old || !was || was(old) !== is(e)) return e;
     kept++;
     const { decision, reason, contested, examined, complementaryEvidence, revision, pages } = old;
     return { ...e, decision, reason, contested, examined, complementaryEvidence, revision, pages };
   });
   const file = { ...review.file, ...resumed?.auditor ? { auditor: resumed.auditor } : {}, entries };
-  const previousPath = kept < written.size && !review.recorded.has(before.manifest) ? join23(outDir, HUMAN_REVIEW_PREVIOUS) : void 0;
+  const previousPath = kept < written2.size && !review.recorded.has(before.manifest) ? join23(outDir, HUMAN_REVIEW_PREVIOUS) : void 0;
   if (previousPath) writeFileSync10(previousPath, readFileSync17(todoPath));
   writeFileSync10(todoPath, `${JSON.stringify(file, null, 2)}
 `);
@@ -69410,8 +69572,8 @@ function readDecision(e, given, ctx) {
     else {
       verdict = to;
       const own2 = verdictOf(revision);
-      const words3 = text(own2.justification) || reason;
-      if (ctx.words.get(e.criterion)?.has(plain5(words3))) say2("the justification is a model's, word for word: give your own");
+      const words4 = text(own2.justification) || reason;
+      if (ctx.words.get(e.criterion)?.has(plain5(words4))) say2("the justification is a model's, word for word: give your own");
       const added = Array.isArray(own2.findings) ? own2.findings : [];
       if (limited) {
         if (own2.siteWide) say2("`siteWide` speaks of the whole site, and this review is limited to some pages: review the criterion whole");
@@ -69429,7 +69591,7 @@ function readDecision(e, given, ctx) {
           ...base,
           ...own2,
           verdict: to,
-          justification: words3,
+          justification: words4,
           findings: [...kept, ...added],
           ...Object.keys(untouched).length ? { pages: { ...untouched, ...own2.pages } } : {}
         };
@@ -69440,7 +69602,7 @@ function readDecision(e, given, ctx) {
           ...base,
           ...own2,
           verdict: to,
-          justification: words3,
+          justification: words4,
           findings: [],
           // What was examined is what is cited, unless the verdict cites for itself.
           ...Array.isArray(own2.citations) && own2.citations.length ? {} : { citations: given.examined ?? [] },
@@ -73657,7 +73819,7 @@ async function runRenderEngine(opts) {
   const runnable = targets.filter((t3) => t3.kind !== "sfc");
   for (const t3 of targets.filter((x2) => x2.kind === "sfc")) units.push(fileLevel(t3, "not-attempted", "unsupported-renderer"));
   const blocker = !renderer ? "no-renderer" : !transpiler ? "no-transpiler" : void 0;
-  const written = /* @__PURE__ */ new Map();
+  const written2 = /* @__PURE__ */ new Map();
   if (blocker) for (const t3 of runnable) units.push(fileLevel(t3, "not-attempted", blocker));
   else if (runnable.length) {
     const tmp = mkdtempSync2(join27(tmpdir2(), "ultra11y-render-"));
@@ -73743,7 +73905,7 @@ async function runRenderEngine(opts) {
             ...rendererLabel ? { renderer: rendererLabel } : {},
             styles: "none"
           });
-          written.set(id, `${comment}
+          written2.set(id, `${comment}
 ${r2.html.trim()}
 `);
           units.push({ ...base, status: "rendered", capture: `${CAPTURES_DIR}/${id}.html` });
@@ -73755,12 +73917,12 @@ ${r2.html.trim()}
   const capDir = join27(root, CAPTURES_DIR);
   const previous = readRenderManifest(join27(root, RENDER_MANIFEST));
   for (const u2 of previous?.units ?? []) {
-    if (!u2.capture || written.has(u2.id)) continue;
+    if (!u2.capture || written2.has(u2.id)) continue;
     const f2 = join27(root, u2.capture);
     if (existsSync27(f2)) unlinkSync(f2);
   }
-  if (written.size) mkdirSync13(capDir, { recursive: true });
-  for (const [id, content] of written) {
+  if (written2.size) mkdirSync13(capDir, { recursive: true });
+  for (const [id, content] of written2) {
     const f2 = join27(capDir, `${id}.html`);
     if (!existsSync27(f2) || readFileSync18(f2, "utf8") !== content) writeFileSync12(f2, content);
   }
@@ -74205,6 +74367,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       snippet: df.snippet,
       ...anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
       ...equivalentForAxe(ruleId, el, host),
+      ...doubtForAxe(ruleId, df.snippet),
       ...df.advisory ? { advisory: true } : {},
       // Task 5: carry the sample-page provenance onto the merged Finding so the auditor
       // ticket renders the page name + auth flag + reproduction notes.
@@ -77635,7 +77798,7 @@ function fixOne(file, source, opts, canWrite = true) {
   }
   let diff2 = "";
   let applied = 0;
-  let written = false;
+  let written2 = false;
   let regression = false;
   let skippedPartialStage = false;
   if (edits.length) {
@@ -77648,7 +77811,7 @@ function fixOne(file, source, opts, canWrite = true) {
     if (opts.write && !regression && file !== "<stdin>") {
       if (canWrite) {
         writeFileSync15(file, output);
-        written = true;
+        written2 = true;
       } else {
         skippedPartialStage = true;
         opts.onWarn?.(`ultra11y fix: ${file} has unstaged edits \u2014 not auto-fixed/re-staged; fix and stage it manually.`);
@@ -77656,7 +77819,7 @@ function fixOne(file, source, opts, canWrite = true) {
     }
     if (regression) opts.onWarn?.(`ultra11y fix: ${file} not written \u2014 fix would introduce a new non-conformity (regression gate).`);
   }
-  return { file, lossy: doc.lossy, items, diff: diff2, applied, written, regression, ...skippedPartialStage ? { skippedPartialStage } : {} };
+  return { file, lossy: doc.lossy, items, diff: diff2, applied, written: written2, regression, ...skippedPartialStage ? { skippedPartialStage } : {} };
 }
 function runFix(opts) {
   const { files, gitUnavailable, stagedContent: stagedContent2 } = discover(opts.inputs, {
@@ -82017,12 +82180,12 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
   const agentsDir = join44(orchDir, "agents");
   mkdirSync22(join44(orchDir, "out"), { recursive: true });
   mkdirSync22(agentsDir, { recursive: true });
-  const written = [];
+  const written2 = [];
   const notices = [];
   for (const [name, content] of Object.entries(agentContracts(run, { eco: opts.eco === true, verify: verifyRunContext(run) }))) {
     const p2 = join44(agentsDir, `${name}.md`);
     writeFileSync21(p2, content);
-    written.push(p2);
+    written2.push(p2);
   }
   const emitted = new Set(opts.eco ? [] : selected.filter((p2) => p2.items > 0).map((p2) => p2.name));
   for (const ph of phases) {
@@ -82052,20 +82215,20 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
       mkdirSync22(paths.outDir, { recursive: true });
       writeFileSync21(paths.file, `${JSON.stringify(pb, null, 2)}
 `);
-      written.push(paths.file);
+      written2.push(paths.file);
       for (const b of pb.batches) {
         writeFileSync21(b.prompt, batchPromptMd(pb, b, contracts[pb.role] ?? ""));
-        written.push(b.prompt);
+        written2.push(b.prompt);
       }
       const p2 = join44(orchDir, `${ph.name}.workflow.mjs`);
       writeFileSync21(p2, phaseWorkflowScript(pb));
-      written.push(p2);
+      written2.push(p2);
     }
   }
   const rb = join44(orchDir, "RUNBOOK.md");
   writeFileSync21(rb, runbookMd(buildManifest(run, engineAbs), unrenderedInRun(run)));
-  written.push(rb);
-  return { exitCode: 0, written, notices, errors: [], phases };
+  written2.push(rb);
+  return { exitCode: 0, written: written2, notices, errors: [], phases };
 }
 
 // src/trial-summary.ts
@@ -83692,18 +83855,18 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           ...given ? { consent: given } : {}
         }
       );
-      const report2 = (o, of, written2) => {
+      const report2 = (o, of, written3) => {
         const findings = toDynamicResult(o, o.url, opts.lang, JOURNEY_ENGINE).findings;
         for (const f2 of findings) f2.sample = of;
         result.findings.push(...findings);
-        if (!written2) result.unsnapshotted.push(...findings);
+        if (!written3) result.unsnapshotted.push(...findings);
       };
       addContexts(out, contexts, opts.lang);
-      const written = write(out);
-      report2(out, sample, written);
-      if (written) {
-        rec.page = written;
-        result.snapshots.push(written);
+      const written2 = write(out);
+      report2(out, sample, written2);
+      if (written2) {
+        rec.page = written2;
+        result.snapshots.push(written2);
       }
       const left = loaded.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
       if (left.length && last) {
@@ -83742,9 +83905,9 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   }
 }
 var WORDS2 = /* @__PURE__ */ new Set(["name", "title", "focus", "from", "to", "why", "warning", "dialog", "text", "native", "reveals", "field", "forward", "backward"]);
-function withoutEntries(record, clean, words3 = false) {
-  if (typeof record === "string") return words3 ? clean(record) : record;
-  if (Array.isArray(record)) return record.map((x2) => withoutEntries(x2, clean, words3));
+function withoutEntries(record, clean, words4 = false) {
+  if (typeof record === "string") return words4 ? clean(record) : record;
+  if (Array.isArray(record)) return record.map((x2) => withoutEntries(x2, clean, words4));
   if (!record || typeof record !== "object") return record;
   return Object.fromEntries(Object.entries(record).map(([k, v2]) => [k, withoutEntries(v2, clean, WORDS2.has(k))]));
 }

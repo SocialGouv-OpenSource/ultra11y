@@ -31,8 +31,9 @@ import { VERSION, SCHEMA_VERSION } from "./types.js";
 import { allSC, allGuidelines } from "./wcag.js";
 import { parseSource } from "./parse/source.js";
 import { attachSignals, isSnapshotDom, PROBES_VERSION, readGeneration, snapshotPageId, WALK_DEPENDENT_SCS, withSignals } from "./snapshot.js";
-import { attr, dynamicSpreadMayProvide, elementsByTag, hasAttr, textContent, type Doc, type CaptureProvenance, type El } from "./parse/html.js";
+import { attr, elementsByTag, hasAttr, textContent, type Doc, type CaptureProvenance, type El } from "./parse/html.js";
 import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir, readCaptureDir, capturesForSources } from "./capture.js";
+import { defaultLanguage, titleState } from "./document-identity.js";
 import { isFullDocument } from "./rules/rule.js";
 import {
   contrastMeasures,
@@ -50,6 +51,7 @@ import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, STRESS_RULES, axeNodeTreatment
 import { unionAxeEngines } from "./axe-engine.js";
 import { selectorFor, subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
 import { equivalentForAxe } from "./rules/links.js";
+import { doubtForAxe } from "./rules/mandatory.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
 import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
 import { runCrossRules } from "./rules/cross-registry.js";
@@ -786,17 +788,17 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
   for (const [id, pred] of STATIC_PREDS) {
     if (!acc.applicable.get(id) && pred(doc)) acc.applicable.set(id, true);
   }
-  const htmlRoot = elementsByTag(doc, "html")[0];
-  const lang = htmlRoot ? (attr(htmlRoot, "lang") ?? "").trim() : "";
-  const xmlLang = htmlRoot ? (attr(htmlRoot, "xml:lang") ?? "").trim() : "";
-  const languageSpreadMayApply = htmlRoot && dynamicSpreadMayProvide(htmlRoot, ["lang", "xml:lang"]);
-  const languagePinnedAfterSpread =
-    htmlRoot && ((Boolean(lang) && !dynamicSpreadMayProvide(htmlRoot, ["lang"])) || (Boolean(xmlLang) && !dynamicSpreadMayProvide(htmlRoot, ["xml:lang"])));
-  const languageMayRemainDynamic = languageSpreadMayApply && !(lang || xmlLang ? languagePinnedAfterSpread : false);
-  if (htmlRoot && languageMayRemainDynamic) {
+  // What the source leaves to the rendered page is neither a failure nor a conformity.
+  if (defaultLanguage(doc)?.unresolved) {
     acc.uncertainStatic.set(
       "3.1.1",
-      "The page language may be supplied or overridden by a dynamic spread on <html>; inspect the rendered element or the spread value before deciding conformity.",
+      "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity.",
+    );
+  }
+  if (isFullDocument(doc) && titleState(doc) === "unresolved") {
+    acc.uncertainStatic.set(
+      "2.4.2",
+      `The <title> of ${doc.file} is only known once the page is rendered: the source holds an expression or a framework placeholder. Check the rendered title before deciding conformity.`,
     );
   }
   // OR-folded across the whole scope: one document carrying the subject matter keeps the
@@ -1288,6 +1290,7 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
         page,
         ...measuredElement(doc, n),
         ...equivalentForAxe(ruleId, axeTarget(doc, n), doc),
+        ...doubtForAxe(ruleId, n.html),
         ...(advisory ? { advisory: true } : {}),
       });
     }

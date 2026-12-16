@@ -29,6 +29,7 @@ import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";
 import { parseSource } from "./parse/source.js";
 import { axeFindingRuleId } from "./buttons.js";
 import { equivalentForAxe } from "./rules/links.js";
+import { doubtForAxe } from "./rules/mandatory.js";
 import { axeTarget } from "./rules/rendered.js";
 import { allGuidelines } from "./wcag.js";
 import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
@@ -664,6 +665,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       snippet: df.snippet,
       ...(anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),
       ...equivalentForAxe(ruleId, el, host),
+      ...doubtForAxe(ruleId, df.snippet),
       ...(df.advisory ? { advisory: true } : {}),
       // Task 5: carry the sample-page provenance onto the merged Finding so the auditor
       // ticket renders the page name + auth flag + reproduction notes.

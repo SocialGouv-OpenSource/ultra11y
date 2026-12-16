@@ -4205,7 +4205,13 @@
       "tickets": [
         "#264"
       ],
-      "noFix": "open: a C of 3.2 is still accepted although the coverage of the page says that a dialog was not opened.",
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "waits for the state that shows it when its contrast fails, or has no measure"
+        }
+      },
       "forbidden": "A C of 3.2 is accepted for that same page, the text of its dialog never measured.",
       "expected": "The C is refused for the state nobody opened.",
       "reason": "3.2.1 is about every text of the page, those a button displays included.",

@@ -741,7 +741,7 @@
     "rgaa-golden/truth/a.json": "83f364afdfd2347f1a6fcb268f63245757c637d8445e9f933931531677144906",
     "rgaa-golden/truth/b.json": "dd5cf412ff1cc9a2c61f1f370c68f161201829c6baa8c006dcd488e28f3eabb5",
     "rgaa-golden/truth/coverage.json": "b17affada6627de6bfb28e78d8da3b95883e70547d6530e0bca8688e5321551c",
-    "rgaa-golden/truth/traps.json": "736a1acd4a9acbdb2e0d93102b255819e06662751450b2365a745fa1fb95f62d"
+    "rgaa-golden/truth/traps.json": "0f1d66e14e0185337191ee505fd92caa33db3158e30b8f959d1bb181409e9007"
   },
   "revisions": [
     {
@@ -785,6 +785,13 @@
       "change": "Trap catalogue: a menu closed then open, on one new page, with a link without a name and a button whose state is wrong in the open menu only, and a plan whose one command nobody pressed, which leaves 4.13 open. Every entry of the catalogue now names the correction it holds and a test for it, or says why there is none. No page, capture or expected verdict recorded before moved.",
       "corpus": "41d89524876f4f5ee3b53f73b6ad2a85f751241d1d1546910c66cf1b3ebdea82",
       "truth": "f67169740884e57eab6df29c4bf41ca8f707008f2925a0a0bee14ba5e4b503db"
+    },
+    {
+      "revision": 7,
+      "date": "2026-12-16",
+      "change": "Trap catalogue: the conformity of 3.2 on a page whose closed dialog holds a text nobody measured is refused now. Its entry names the correction and its test, and is no longer open. No page, capture or expected verdict moved.",
+      "corpus": "41d89524876f4f5ee3b53f73b6ad2a85f751241d1d1546910c66cf1b3ebdea82",
+      "truth": "92f4fa47876935799bf242dc722ae1df7a1d451992c6936d76837a4046bbc4b9"
     }
   ],
   "entries": {

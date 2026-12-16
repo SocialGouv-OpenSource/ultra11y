@@ -56,7 +56,7 @@ import { accessibleName, isPresentational, labelledbyResolvesEmpty, visibleLabel
 import { enclosingControl, namesItself } from "./rules/images.js";
 import { isUnnamedLink } from "./rules/links.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
-import { doctypeOf } from "./rules/mandatory.js";
+import { defaultLanguage, doctypeOf, documentTitles } from "./document-identity.js";
 import { contrastLine, resolveMessage } from "./messages.js";
 import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
@@ -692,6 +692,38 @@ function bulletParagraphRuns(doc: Doc): El[] {
   }
   return out;
 }
+/** Links that follow one another with the same shape and nothing between them, in no list: « une série
+ *  d'éléments se suivant visuellement les uns les autres […] par exemple un menu de navigation »
+ *  (glossary, « Listes », note 3). Separated by words or commas, they belong to a sentence. */
+function linkRuns(doc: Doc): El[][] {
+  const out: El[][] = [];
+  // How many links each element is or holds.
+  const held = new Map<El, number>();
+  for (const l of doc.elements) if (isLink(l) || rendersNativeLink(doc, l)) for (const a of [l, ...ancestors(l)]) held.set(a, (held.get(a) ?? 0) + 1);
+  for (const parent of held.keys()) {
+    if (["ul", "ol", "dl", "tr"].includes(parent.tag) || ["list", "menu", "menubar", "tablist", "row"].includes(roleOf(parent))) continue;
+    const least = [parent, ...ancestors(parent)].some((a) => a.tag === "nav" || roleOf(a) === "navigation") ? 2 : 3;
+    let run: El[] = [];
+    const end = (): void => {
+      if (run.length >= least) out.push(run);
+      run = [];
+    };
+    for (const c of parent.children) {
+      if (c.type === "text") {
+        if (/[^\s|·•/>–—-]/u.test(c.data)) end();
+        continue;
+      }
+      if (c.tag === "br") continue;
+      const alike = run[0] === undefined || (run[0].tag === c.tag && roleOf(run[0]) === roleOf(c));
+      if (!alike) end();
+      if (held.get(c) !== 1 || SHOWS_MORE_THAN_A_LINK.has(c.tag)) end();
+      else run.push(c);
+    }
+    end();
+  }
+  return out;
+}
+const SHOWS_MORE_THAN_A_LINK = new Set(["ul", "ol", "dl", "table", "form"]);
 // A site map, by its address or its name (`navMechanisms` reads links to it with the same words).
 const SITEMAP_ADDRESS = /plan[-_]du[-_]site|sitemap|site[-_]map/i;
 const SITEMAP_TEXT = /\bplan du site\b|\bsite ?map\b/i;
@@ -2359,6 +2391,17 @@ export const SUBJECTS: Record<string, Subject> = {
             `fakelist|${t(e, 60)}`,
           ),
         ),
+      ...linkRuns(d).map((run) =>
+        h(
+          d,
+          run[0]!,
+          `${run.length} links follow one another with no list markup${ancestors(run[0]!).some((a) => a.tag === "nav") ? ", in a <nav>" : ""}: ${run
+            .slice(0, 8)
+            .map((e) => `"${t(e, 30)}"`)
+            .join(", ")} — do they read as a list (a menu is one, RGAA 9.3.1), or as separate links?`,
+          `linkrun|${run.map((e) => t(e, 30)).join("|")}`,
+        ),
+      ),
     ]),
 
   // Landmarks and the navigation structure that lets a user bypass repeated blocks.
@@ -2727,19 +2770,22 @@ export const SUBJECTS: Record<string, Subject> = {
   //
   // Same correction as 13.2 and 7.4 further down: the refusal was right about the rule and
   // wrong about the SUBJECT.
+  //
+  // …and on a page whose root declares nothing, the codes are those its texts carry: « sur l'élément
+  // racine html ou sur chaque élément de la page concerné » (glossary, « Langue par défaut »). Read
+  // where 8.3 reads them (src/document-identity.ts), so that what satisfies one is judged by the other.
   declaredLang: (docs) =>
-    docs.flatMap((d) =>
-      elementsByTag(d, "html")
-        .filter((e) => (attr(e, "lang") ?? attr(e, "xml:lang") ?? "").trim() !== "")
-        .map((e) =>
-          h(
-            d,
-            e,
-            `<html lang="${attr(e, "lang") ?? attr(e, "xml:lang")}"> — is this code the language the content is actually written in?`,
-            `declaredlang|${attr(e, "lang") ?? attr(e, "xml:lang")}`,
-          ),
-        ),
-    ),
+    docs.flatMap((d) => {
+      const own = defaultLanguage(d)?.carriers ?? [];
+      // An xml:lang alone gives an HTML5 page no default language, which is 8.3's to say. It is a code.
+      const root = elementsByTag(d, "html")[0];
+      const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
+      return [...own, ...(root && xml ? [{ el: root, code: xml }] : [])].map(({ el, code }) => {
+        const shown = code || "(set when the page is rendered)";
+        const text = el.tag === "html" ? "" : ` "${t(el, 60)}"`;
+        return h(d, el, `<${el.tag} lang="${shown}">${text} — is this code the language the content is actually written in?`, `declaredlang|${code}`);
+      });
+    }),
 
   docLang: (docs) =>
     docs.flatMap((d) =>
@@ -2770,11 +2816,7 @@ export const SUBJECTS: Record<string, Subject> = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all = docs.flatMap((d) =>
-      elementsByTag(d, "title")
-        .filter((e) => !ancestors(e).some((a) => a.tag === "svg"))
-        .map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(e, 80), state: pageState(d) })),
-    );
+    const all = docs.flatMap((d) => documentTitles(d).map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(e, 80), state: pageState(d) })));
     const byTitle = new Map<string, typeof all>();
     for (const x of all) byTitle.set(x.title, [...(byTitle.get(x.title) ?? []), x]);
     return all.map(({ d, e, page, title, state }) => {
@@ -4564,7 +4606,6 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
 export const EXISTENCE_SUBJECTS: ReadonlySet<string> = new Set([
   "images",
   "tables",
-  "lists",
   "links",
   "controls",
   "autocomplete",
@@ -4607,7 +4648,7 @@ export const ALWAYS_APPLICABLE: Readonly<Record<string, ReadonlySet<string>>> = 
  *  INHERIT from its WCAG mapping (derive.ts `ownSubjectSeen`): RGAA 13.11 maps onto WCAG 2.5.2,
  *  whose predicate closes on « no down-event handler » — and a page full of click actions is
  *  then published « non applicable » for a criterion whose population is exactly those actions. */
-export const PRESENCE_SUBJECTS: ReadonlySet<string> = new Set(["pointerActions", "cryptic"]);
+export const PRESENCE_SUBJECTS: ReadonlySet<string> = new Set(["pointerActions", "cryptic", "lists"]);
 
 /** The subjects that decide a success criterion. Empty ⇒ the criterion has none declared,
  *  which `tests/harvest-coverage.test.ts` refuses for any criterion the engine hands over. */
